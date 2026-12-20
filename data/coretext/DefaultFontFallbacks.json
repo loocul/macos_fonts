@@ -1,0 +1,356 @@
+{
+  "common": [
+    "TamilSangamMN",
+    "KohinoorTelugu-Regular",
+    "NotoSansArmenian-Regular",
+    "EuphemiaUCAS",
+    "Helvetica",
+    "Menlo-Regular",
+    "AppleSymbols",
+    "STIXTwoMath-Regular",
+    "Galvji",
+    "KefaIII-Regular"
+  ],
+  "cursive": [
+    "Apple-Chancery",
+    "SnellRoundhand",
+    ".AppleSymbolsFB",
+    {
+      "ar": "GeezaPro",
+      "ur": "NotoNastaliqUrdu"
+    },
+    "Kokonor",
+    {
+      "ja": "HiraMinProN-W3",
+      "ko": "AppleMyungjo",
+      "my": "NotoSerifMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "zh-HK": [
+        "STKaitiTC-Regular",
+        "STSongti-TC-Regular"
+      ],
+      "zh-Hans": [
+        "STKaitiSC-Regular",
+        "STSongti-SC-Regular"
+      ],
+      "zh-Hant": [
+        "STKaitiTC-Regular",
+        "STSongti-TC-Regular"
+      ],
+      "zh-MO": [
+        "STKaitiTC-Regular",
+        "STSongti-TC-Regular"
+      ]
+    },
+    "Thonburi",
+    "KohinoorDevanagari-Regular",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "KannadaMN",
+    "KhmerMN",
+    "LaoMN",
+    "MalayalamMN",
+    "OriyaMN",
+    "SinhalaMN"
+  ],
+  "default": [
+    ".AppleSystemFallback-Regular",
+    ".SFGeorgian-Regular",
+    "HelveticaNeue",
+    ".AppleSymbolsFB",
+    {
+      "ar": ".AppleArabicFont-Regular",
+      "ja": ".AppleJapaneseFont-Regular",
+      "ko": ".AppleKoreanFont-Regular",
+      "my": "NotoSansMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "ur": ".AppleUrduFont-Regular",
+      "zh-HK": ".AppleHongKongChineseFont-Regular",
+      "zh-Hans": ".AppleSimplifiedChineseFont-Regular",
+      "zh-Hant": ".AppleTraditionalChineseFont-Regular",
+      "zh-MO": ".AppleMacaoChineseFont-Regular"
+    },
+    ".SFHebrew-Regular",
+    ".AppleThaiFont-Regular",
+    ".AppleIndicFont-Regular",
+    "KohinoorDevanagari-Regular",
+    "Kokonor",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "NotoSansKannada-Regular",
+    "KhmerSangamMN",
+    "LaoSangamMN",
+    "MalayalamSangamMN",
+    "NotoSansOriya",
+    "SinhalaSangamMN",
+    ".SFArmenian-Regular",
+    ".LucidaGrandeUI"
+  ],
+  "fantasy": [
+    "Zapfino",
+    ".AppleSymbolsFB",
+    {
+      "ar": "GeezaPro",
+      "ur": "NotoNastaliqUrdu"
+    },
+    "Kokonor",
+    {
+      "ja": "HiraMinProN-W3",
+      "ko": "AppleMyungjo",
+      "my": "NotoSerifMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "zh-HK": [
+        "STKaitiTC-Regular",
+        "STSongti-TC-Regular"
+      ],
+      "zh-Hans": [
+        "STKaitiSC-Regular",
+        "STSongti-SC-Regular"
+      ],
+      "zh-Hant": [
+        "STKaitiTC-Regular",
+        "STSongti-TC-Regular"
+      ],
+      "zh-MO": [
+        "STKaitiTC-Regular",
+        "STSongti-TC-Regular"
+      ]
+    },
+    "Thonburi",
+    "KohinoorDevanagari-Regular",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "KannadaMN",
+    "KhmerMN",
+    "LaoMN",
+    "MalayalamMN",
+    "OriyaMN",
+    "SinhalaMN"
+  ],
+  "monospace": [
+    "Menlo-Regular",
+    "Monaco",
+    ".AppleSymbolsFB",
+    "CourierNewPSMT",
+    "Helvetica",
+    "LucidaGrande",
+    {
+      "ar": "GeezaPro",
+      "ja": [
+        "HiraginoSans-W3",
+        "HiraginoSansGB-W3"
+      ],
+      "ko": "AppleSDGothicNeo-Regular",
+      "my": "NotoSansMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "ur": "NotoNastaliqUrdu",
+      "zh-HK": [
+        "PingFangHK-Regular",
+        "PingFangSC-Regular"
+      ],
+      "zh-Hans": [
+        "PingFangSC-Regular",
+        "PingFangTC-Regular"
+      ],
+      "zh-Hant": [
+        "PingFangTC-Regular",
+        "PingFangSC-Regular"
+      ],
+      "zh-MO": [
+        "PingFangMO-Regular",
+        "PingFangSC-Regular"
+      ]
+    },
+    "Ayuthaya",
+    "KohinoorDevanagari-Regular",
+    "Kailasa",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "NotoSansKannada-Regular",
+    "KhmerSangamMN",
+    "LaoSangamMN",
+    "MalayalamSangamMN",
+    "NotoSansOriya",
+    "SinhalaSangamMN"
+  ],
+  "sans-serif": [
+    "Helvetica",
+    "LucidaGrande",
+    ".AppleSymbolsFB",
+    {
+      "ar": "GeezaPro",
+      "ja": [
+        "HiraginoSans-W3",
+        "HiraginoSansGB-W3"
+      ],
+      "ko": "AppleSDGothicNeo-Regular",
+      "my": "NotoSansMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "ur": "NotoNastaliqUrdu",
+      "zh-HK": [
+        "PingFangHK-Regular",
+        "PingFangSC-Regular"
+      ],
+      "zh-Hans": [
+        "PingFangSC-Regular",
+        "PingFangTC-Regular"
+      ],
+      "zh-Hant": [
+        "PingFangTC-Regular",
+        "PingFangSC-Regular"
+      ],
+      "zh-MO": [
+        "PingFangMO-Regular",
+        "PingFangSC-Regular"
+      ]
+    },
+    "Thonburi",
+    "KohinoorDevanagari-Regular",
+    "Kailasa",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "NotoSansKannada-Regular",
+    "KhmerSangamMN",
+    "LaoSangamMN",
+    "MalayalamSangamMN",
+    "NotoSansOriya",
+    "SinhalaSangamMN"
+  ],
+  "serif": [
+    ".TimesFB",
+    ".AppleSymbolsFB",
+    "LucidaGrande",
+    {
+      "ar": "GeezaPro",
+      "ur": "NotoNastaliqUrdu"
+    },
+    "Kokonor",
+    {
+      "ja": "HiraMinProN-W3",
+      "ko": "AppleMyungjo",
+      "my": "NotoSerifMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "zh-HK": "STSongti-TC-Regular",
+      "zh-Hans": "STSongti-SC-Regular",
+      "zh-Hant": "STSongti-TC-Regular",
+      "zh-MO": "STSongti-TC-Regular"
+    },
+    "Thonburi",
+    "ITFDevanagari-Book",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "KannadaMN",
+    "KhmerMN",
+    "LaoMN",
+    "MalayalamMN",
+    "OriyaMN",
+    "SinhalaMN"
+  ],
+  "ui-monospace": [
+    "Menlo-Regular",
+    "Monaco",
+    ".AppleSymbolsFB",
+    "CourierNewPSMT",
+    "Helvetica",
+    {
+      "ar": ".AppleArabicFont-Regular",
+      "ja": ".AppleJapaneseFont-Regular",
+      "ko": ".AppleKoreanFont-Regular",
+      "my": "NotoSansMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "ur": ".AppleUrduFont-Regular",
+      "zh-HK": ".AppleHongKongChineseFont-Regular",
+      "zh-Hans": ".AppleSimplifiedChineseFont-Regular",
+      "zh-Hant": ".AppleTraditionalChineseFont-Regular",
+      "zh-MO": ".AppleMacaoChineseFont-Regular"
+    },
+    ".SFHebrew-Regular",
+    "Ayuthaya",
+    ".AppleIndicFont-Regular",
+    "KohinoorDevanagari-Regular",
+    "Kailasa",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "NotoSansKannada-Regular",
+    "KhmerSangamMN",
+    "LaoSangamMN",
+    "MalayalamSangamMN",
+    "NotoSansOriya",
+    "SinhalaSangamMN",
+    "LucidaGrande"
+  ],
+  "ui-rounded": [
+    ".AppleSystemFallback-Regular",
+    ".AppleSymbolsFB",
+    {
+      "ar": ".SFArabicRounded-Regular",
+      "ja": ".AppleJapaneseFont-Regular",
+      "ko": ".AppleKoreanFont-Regular",
+      "my": "NotoSansMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "ur": ".AppleUrduFont-Regular",
+      "zh-HK": ".AppleHongKongChineseFont-Regular",
+      "zh-Hans": ".AppleSimplifiedChineseFont-Regular",
+      "zh-Hant": ".AppleTraditionalChineseFont-Regular"
+    },
+    ".SFHebrewRounded-Regular",
+    ".AppleThaiFont-Regular",
+    ".AppleIndicFont-Regular",
+    "KohinoorDevanagari-Regular",
+    "Kokonor",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "NotoSansKannada-Regular",
+    "KhmerSangamMN",
+    "LaoSangamMN",
+    "MalayalamSangamMN",
+    "NotoSansOriya",
+    "SinhalaSangamMN",
+    ".SFGeorgianRounded-Regular",
+    ".SFArmenianRounded-Regular",
+    ".LucidaGrandeUI"
+  ],
+  "ui-serif": [
+    ".TimesFB",
+    ".AppleSymbolsFB",
+    {
+      "ar": ".AppleArabicFont-Regular",
+      "ur": ".AppleUrduFont-Regular"
+    },
+    "Kokonor",
+    {
+      "ja": "HiraMinProN-W3",
+      "ko": "AppleMyungjo",
+      "my": "NotoSerifMyanmar-Regular",
+      "my-Qaag": "NotoSansZawgyi-Regular",
+      "zh-HK": "STSongti-TC-Regular",
+      "zh-Hans": "STSongti-SC-Regular",
+      "zh-Hant": "STSongti-TC-Regular",
+      "zh-MO": "STSongti-TC-Regular"
+    },
+    ".SFHebrew-Regular",
+    ".AppleThaiFont-Regular",
+    ".AppleIndicFont-Regular",
+    "ITFDevanagari-Book",
+    "KohinoorBangla-Regular",
+    "KohinoorGujarati-Regular",
+    "MuktaMahee-Regular",
+    "KannadaMN",
+    "KhmerMN",
+    "LaoMN",
+    "MalayalamMN",
+    "OriyaMN",
+    "SinhalaMN",
+    ".SFGeorgian-Regular",
+    ".SFArmenian-Regular",
+    ".LucidaGrandeUI"
+  ]
+}

@@ -1,0 +1,31 @@
+# Large machine-local font and extraction data (not versioned)
+/data/fonts/catalog/
+/data/fonts/provenance/
+/data/macos-rootfs/
+/data/dyld-cache/
+
+# Rebuildable build trees
+/renderer/build/
+/renderer/**/build/
+/tools/**/build/
+
+# Compatibility symlink to shared test data
+/renderer/macos_rootfs
+
+# Agent/runtime scratch files
+.ptc-repl-*
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local export directory
+/dist/
+
+# Font binaries (never versioned anywhere in workspace)
+*.ttf
+*.otf
+*.ttc
+*.otc
+*.woff
+*.woff2

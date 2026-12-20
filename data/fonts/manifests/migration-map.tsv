@@ -1,0 +1,13 @@
+old_path	new_path	status
+fonts/	data/fonts/catalog/	moved; runtime font set
+System/	data/fonts/provenance/macos-system/	moved; read-only source snapshot
+Downloaded_Fonts/	data/fonts/catalog/	177 files deduplicated to catalog and removed 2026-12-17 after hash audit
+README.md	docs/fonts/system-font-catalog.md	original font catalog moved; root README rewritten
+FALLBACK_CHAIN.md	docs/fonts/fallback-chain.md	moved
+CTPresetFallbacks.json	data/coretext/CTPresetFallbacks.json	moved
+DefaultFontFallbacks.json	data/coretext/DefaultFontFallbacks.json	moved
+fontconfig-modular/	configs/fontconfig/	moved
+macos-font-render-linux/ (source, tests, tools, docs)	renderer/	moved; build trees regenerated
+macos-font-render-linux/macos_rootfs/	data/macos-rootfs/	moved; renderer/macos_rootfs symlink retained
+macos-font-render-linux/extracted/dyld/	data/dyld-cache/	moved; empty extracted/ removed
+docs/macos-fonts-technical-guide.md	docs/README.md + docs/overview/ + docs/extraction/ + docs/fonts/ + docs/rendering/ + configs/fontconfig/README.md	split into knowledge modules; original removed
