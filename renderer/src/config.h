@@ -22,6 +22,7 @@ typedef struct {
     bool center_x;
     bool only_hintnone;
     bool opsz_enable;
+    bool yaxs_enable;
     double grade;
     double dark_grade;
     double high_contrast_grade;

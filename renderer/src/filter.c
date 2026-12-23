@@ -30,6 +30,7 @@ typedef struct {
     bool has_opsz;
     bool has_grad;
     bool has_wght;
+    bool has_yaxs;
     FT_UInt num_axes;
     FT_UInt opsz_axis_idx;
     FT_Fixed opsz_min;
@@ -40,6 +41,14 @@ typedef struct {
     FT_Fixed grad_min;
     FT_Fixed grad_max;
     FT_Fixed grad_def;
+
+    FT_UInt wght_axis_idx;
+    FT_UInt yaxs_axis_idx;
+    FT_Fixed yaxs_min;
+    FT_Fixed yaxs_max;
+    FT_Fixed yaxs_def;
+    size_t yaxs_pt_count;
+    macsmooth_yaxs_pt_t yaxs_pts[MACSMOOTH_MAX_YAXS_PTS];
 } face_cache_entry_t;
 
 typedef struct {
@@ -49,6 +58,9 @@ typedef struct {
     bool caller_set_grad;
     bool grad_applied;
     FT_Fixed last_applied_grad;
+    bool caller_set_yaxs;
+    bool yaxs_applied;
+    FT_Fixed last_applied_yaxs;
 } face_var_state_t;
 
 static pthread_mutex_t g_cache_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -263,10 +275,13 @@ check_cff:
     return false;
 }
 
+static bool fixed_near(FT_Fixed a, FT_Fixed b);
+
 typedef struct {
     bool has_opsz;
     bool has_grad;
     bool has_wght;
+    bool has_yaxs;
     FT_UInt num_axes;
     FT_UInt opsz_axis_idx;
     FT_Fixed opsz_min;
@@ -276,6 +291,13 @@ typedef struct {
     FT_Fixed grad_min;
     FT_Fixed grad_max;
     FT_Fixed grad_def;
+    FT_UInt wght_axis_idx;
+    FT_UInt yaxs_axis_idx;
+    FT_Fixed yaxs_min;
+    FT_Fixed yaxs_max;
+    FT_Fixed yaxs_def;
+    size_t yaxs_pt_count;
+    macsmooth_yaxs_pt_t yaxs_pts[MACSMOOTH_MAX_YAXS_PTS];
 } var_probe_info_t;
 
 static var_probe_info_t probe_face_var(FT_Face face, const macsmooth_ft_opsz_syms_t *syms) {
@@ -295,6 +317,7 @@ static var_probe_info_t probe_face_var(FT_Face face, const macsmooth_ft_opsz_sym
     const FT_ULong opsz_tag = FT_MAKE_TAG('o', 'p', 's', 'z');
     const FT_ULong grad_tag = FT_MAKE_TAG('G', 'R', 'A', 'D');
     const FT_ULong wght_tag = FT_MAKE_TAG('w', 'g', 'h', 't');
+    const FT_ULong yaxs_tag = FT_MAKE_TAG('Y', 'A', 'X', 'S');
     for (FT_UInt i = 0; i < mm->num_axis; i++) {
         if (mm->axis[i].tag == opsz_tag) {
             info.has_opsz = true;
@@ -310,6 +333,83 @@ static var_probe_info_t probe_face_var(FT_Face face, const macsmooth_ft_opsz_sym
             info.grad_def = mm->axis[i].def;
         } else if (mm->axis[i].tag == wght_tag) {
             info.has_wght = true;
+            info.wght_axis_idx = i;
+        } else if (mm->axis[i].tag == yaxs_tag) {
+            info.has_yaxs = true;
+            info.yaxs_axis_idx = i;
+            info.yaxs_min = mm->axis[i].minimum;
+            info.yaxs_max = mm->axis[i].maximum;
+            info.yaxs_def = mm->axis[i].def;
+        }
+    }
+
+    if (info.has_yaxs && info.has_wght && mm->num_namedstyles > 0 && mm->namedstyle) {
+        bool pts_other_def[MACSMOOTH_MAX_YAXS_PTS];
+        memset(pts_other_def, 0, sizeof(pts_other_def));
+        for (FT_UInt s = 0; s < mm->num_namedstyles; s++) {
+            const FT_Var_Named_Style *ns = &mm->namedstyle[s];
+            if (!ns->coords) continue;
+            FT_Fixed w = ns->coords[info.wght_axis_idx];
+            FT_Fixed y = ns->coords[info.yaxs_axis_idx];
+            bool other_def = true;
+            for (FT_UInt a = 0; a < mm->num_axis; a++) {
+                if (a != info.wght_axis_idx && a != info.yaxs_axis_idx &&
+                    !fixed_near(ns->coords[a], mm->axis[a].def)) {
+                    other_def = false;
+                    break;
+                }
+            }
+            bool merged = false;
+            for (size_t k = 0; k < info.yaxs_pt_count; k++) {
+                if (fixed_near(info.yaxs_pts[k].wght, w)) {
+                    if (other_def && !pts_other_def[k]) {
+                        info.yaxs_pts[k].wght = w;
+                        info.yaxs_pts[k].yaxs = y;
+                        pts_other_def[k] = true;
+                    }
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                if (info.yaxs_pt_count < MACSMOOTH_MAX_YAXS_PTS) {
+                    info.yaxs_pts[info.yaxs_pt_count].wght = w;
+                    info.yaxs_pts[info.yaxs_pt_count].yaxs = y;
+                    pts_other_def[info.yaxs_pt_count] = other_def;
+                    info.yaxs_pt_count++;
+                } else if (other_def) {
+                    for (size_t k = 0; k < info.yaxs_pt_count; k++) {
+                        if (!pts_other_def[k]) {
+                            info.yaxs_pts[k].wght = w;
+                            info.yaxs_pts[k].yaxs = y;
+                            pts_other_def[k] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /* Insertion sort by ascending wght. */
+        for (size_t i = 1; i < info.yaxs_pt_count; i++) {
+            macsmooth_yaxs_pt_t key = info.yaxs_pts[i];
+            size_t j = i;
+            while (j > 0 && info.yaxs_pts[j - 1].wght > key.wght) {
+                info.yaxs_pts[j] = info.yaxs_pts[j - 1];
+                j--;
+            }
+            info.yaxs_pts[j] = key;
+        }
+
+        bool any_nondef = false;
+        for (size_t i = 0; i < info.yaxs_pt_count; i++) {
+            if (!fixed_near(info.yaxs_pts[i].yaxs, info.yaxs_def)) {
+                any_nondef = true;
+                break;
+            }
+        }
+        if (!any_nondef) {
+            info.yaxs_pt_count = 0;
         }
     }
 
@@ -342,6 +442,7 @@ static bool ensure_opsz_probed(FT_Face face, const macsmooth_ft_opsz_syms_t *sym
         e->has_opsz = info.has_opsz;
         e->has_grad = info.has_grad;
         e->has_wght = info.has_wght;
+        e->has_yaxs = info.has_yaxs;
         e->num_axes = info.num_axes;
         e->opsz_axis_idx = info.opsz_axis_idx;
         e->opsz_min = info.opsz_min;
@@ -351,6 +452,16 @@ static bool ensure_opsz_probed(FT_Face face, const macsmooth_ft_opsz_syms_t *sym
         e->grad_min = info.grad_min;
         e->grad_max = info.grad_max;
         e->grad_def = info.grad_def;
+        e->wght_axis_idx = info.wght_axis_idx;
+        e->yaxs_axis_idx = info.yaxs_axis_idx;
+        e->yaxs_min = info.yaxs_min;
+        e->yaxs_max = info.yaxs_max;
+        e->yaxs_def = info.yaxs_def;
+        e->yaxs_pt_count = info.yaxs_pt_count;
+        if (info.yaxs_pt_count > 0) {
+            memcpy(e->yaxs_pts, info.yaxs_pts,
+                   info.yaxs_pt_count * sizeof(macsmooth_yaxs_pt_t));
+        }
     }
     *out_copy = *e;
     pthread_mutex_unlock(&g_cache_mu);
@@ -399,6 +510,9 @@ static face_var_state_t get_var_state(FT_Face face) {
         vs.caller_set_grad = node->caller_set_grad;
         vs.grad_applied = node->grad_applied;
         vs.last_applied_grad = node->last_applied_grad;
+        vs.caller_set_yaxs = node->caller_set_yaxs;
+        vs.yaxs_applied = node->yaxs_applied;
+        vs.last_applied_yaxs = node->last_applied_yaxs;
     }
     pthread_mutex_unlock(&g_live_mu);
     return vs;
@@ -424,6 +538,9 @@ void macsmooth_opsz_note_caller_design_coords(FT_Face face, FT_UInt num_coords,
             node->caller_set_grad = false;
             node->grad_applied = false;
             node->last_applied_grad = 0;
+            node->caller_set_yaxs = false;
+            node->yaxs_applied = false;
+            node->last_applied_yaxs = 0;
         }
         pthread_mutex_unlock(&g_live_mu);
         return;
@@ -438,6 +555,9 @@ void macsmooth_opsz_note_caller_design_coords(FT_Face face, FT_UInt num_coords,
     bool set_caller_opsz = false;
     bool set_caller_grad = false;
     bool clear_grad_applied = false;
+    bool set_caller_yaxs = false;
+    bool clear_caller_yaxs = false;
+    bool clear_yaxs_applied = false;
 
     if (st.has_opsz && st.opsz_axis_idx < num_coords) {
         FT_Fixed val = coords[st.opsz_axis_idx];
@@ -457,13 +577,35 @@ void macsmooth_opsz_note_caller_design_coords(FT_Face face, FT_UInt num_coords,
         }
     }
 
-    if (set_caller_opsz || set_caller_grad || clear_grad_applied) {
+    if (st.has_yaxs && st.yaxs_axis_idx < num_coords) {
+        FT_Fixed val = coords[st.yaxs_axis_idx];
+        bool is_def = fixed_near(val, st.yaxs_def);
+        bool is_ours = vs.yaxs_applied && fixed_near(val, vs.last_applied_yaxs);
+        if (!is_def && !is_ours) {
+            set_caller_yaxs = true;
+            clear_yaxs_applied = true;
+        } else if (is_def) {
+            /* Pango reuses a single FT_Face and passes default YAXS on every weight change. */
+            clear_caller_yaxs = true;
+            clear_yaxs_applied = true;
+        }
+    }
+
+    if (set_caller_opsz || set_caller_grad || clear_grad_applied ||
+        set_caller_yaxs || clear_caller_yaxs || clear_yaxs_applied) {
         pthread_mutex_lock(&g_live_mu);
-        macsmooth_face_live_t *node = live_find_or_create_locked(face, set_caller_opsz || set_caller_grad);
+        macsmooth_face_live_t *node =
+            live_find_or_create_locked(face, set_caller_opsz || set_caller_grad || set_caller_yaxs);
         if (node) {
             if (set_caller_opsz) node->caller_set_opsz = true;
             if (set_caller_grad) node->caller_set_grad = true;
             if (clear_grad_applied) node->grad_applied = false;
+            if (set_caller_yaxs) node->caller_set_yaxs = true;
+            else if (clear_caller_yaxs) node->caller_set_yaxs = false;
+            if (clear_yaxs_applied) {
+                node->yaxs_applied = false;
+                node->last_applied_yaxs = 0;
+            }
         }
         pthread_mutex_unlock(&g_live_mu);
     }
@@ -484,9 +626,13 @@ void macsmooth_opsz_note_caller_blend_coords(FT_Face face, FT_UInt num_coords,
             node->caller_set_grad = false;
             node->grad_applied = false;
             node->last_applied_grad = 0;
+            node->caller_set_yaxs = false;
+            node->yaxs_applied = false;
+            node->last_applied_yaxs = 0;
         } else {
             node->caller_set_opsz = true;
             node->caller_set_grad = true;
+            node->caller_set_yaxs = true;
         }
     }
     pthread_mutex_unlock(&g_live_mu);
@@ -506,6 +652,9 @@ void macsmooth_opsz_note_named_instance(FT_Face face, FT_UInt instance_index,
             node->caller_set_grad = false;
             node->grad_applied = false;
             node->last_applied_grad = 0;
+            node->caller_set_yaxs = false;
+            node->yaxs_applied = false;
+            node->last_applied_yaxs = 0;
         }
         pthread_mutex_unlock(&g_live_mu);
         return;
@@ -535,7 +684,8 @@ void macsmooth_opsz_note_named_instance(FT_Face face, FT_UInt instance_index,
     if (coords != stack_coords) free(coords);
 
     pthread_mutex_lock(&g_live_mu);
-    macsmooth_face_live_t *node = live_find_or_create_locked(face, explicit_opsz || explicit_grad);
+    macsmooth_face_live_t *node =
+        live_find_or_create_locked(face, explicit_opsz || explicit_grad || st.has_yaxs);
     if (node) {
         node->caller_set_opsz = explicit_opsz;
         node->opsz_applied = false;
@@ -543,6 +693,10 @@ void macsmooth_opsz_note_named_instance(FT_Face face, FT_UInt instance_index,
         node->caller_set_grad = explicit_grad;
         node->grad_applied = false;
         node->last_applied_grad = 0;
+        /* Named instances bake their own YAXS coordinates (e.g., Qt6). */
+        node->caller_set_yaxs = st.has_yaxs;
+        node->yaxs_applied = false;
+        node->last_applied_yaxs = 0;
     }
     pthread_mutex_unlock(&g_live_mu);
 }
@@ -704,6 +858,121 @@ void macsmooth_grad_apply(FT_Face face, double effective_grade, const macsmooth_
         if (node) {
             node->grad_applied = want_active;
             node->last_applied_grad = target;
+        }
+        pthread_mutex_unlock(&g_live_mu);
+    }
+
+    if (coords != stack_coords) free(coords);
+}
+
+FT_Fixed macsmooth_yaxs_eval_table(const macsmooth_yaxs_pt_t *pts, size_t count,
+                                   FT_Fixed cur_wght, FT_Fixed yaxs_min, FT_Fixed yaxs_max) {
+    if (!pts || count == 0) return yaxs_min;
+    FT_Fixed target;
+    if (count == 1 || cur_wght <= pts[0].wght) {
+        target = pts[0].yaxs;
+    } else if (cur_wght >= pts[count - 1].wght) {
+        target = pts[count - 1].yaxs;
+    } else {
+        target = pts[count - 1].yaxs;
+        for (size_t i = 0; i + 1 < count; i++) {
+            if (cur_wght >= pts[i].wght && cur_wght <= pts[i + 1].wght) {
+                FT_Fixed w0 = pts[i].wght;
+                FT_Fixed w1 = pts[i + 1].wght;
+                if (w1 == w0) {
+                    target = pts[i].yaxs;
+                } else {
+                    double t = ((double)cur_wght - (double)w0) / ((double)w1 - (double)w0);
+                    double v = (double)pts[i].yaxs +
+                               t * ((double)pts[i + 1].yaxs - (double)pts[i].yaxs);
+                    target = (FT_Fixed)llround(v);
+                }
+                break;
+            }
+        }
+    }
+    if (yaxs_min <= yaxs_max) {
+        if (target < yaxs_min) target = yaxs_min;
+        if (target > yaxs_max) target = yaxs_max;
+    }
+    return target;
+}
+
+void macsmooth_yaxs_apply(FT_Face face, const macsmooth_config_t *cfg,
+                          const macsmooth_ft_opsz_syms_t *syms) {
+    if (!face || !cfg || !cfg->enabled || !cfg->yaxs_enable || !syms) return;
+    if (!FT_HAS_MULTIPLE_MASTERS(face)) return;
+    if (!syms->FT_Get_MM_Var || !syms->FT_Get_Var_Design_Coordinates ||
+        !syms->FT_Set_Var_Design_Coordinates) {
+        return;
+    }
+
+    face_cache_entry_t st;
+    if (!ensure_opsz_probed(face, syms, &st)) return;
+    face_var_state_t vs = get_var_state(face);
+    if (!st.has_yaxs || !st.has_wght || st.yaxs_pt_count == 0 || vs.caller_set_yaxs ||
+        st.num_axes == 0 || st.yaxs_axis_idx >= st.num_axes || st.wght_axis_idx >= st.num_axes) {
+        return;
+    }
+
+    FT_Fixed stack_coords[32];
+    FT_Fixed *coords = stack_coords;
+    if (st.num_axes > 32) {
+        coords = (FT_Fixed *)calloc(st.num_axes, sizeof(FT_Fixed));
+        if (!coords) return;
+    }
+
+    if (syms->FT_Get_Var_Design_Coordinates(face, st.num_axes, coords) != 0) {
+        if (coords != stack_coords) free(coords);
+        return;
+    }
+
+    FT_Fixed cur_yaxs = coords[st.yaxs_axis_idx];
+    bool is_def = fixed_near(cur_yaxs, st.yaxs_def);
+    bool is_ours = vs.yaxs_applied && fixed_near(cur_yaxs, vs.last_applied_yaxs);
+    if (!is_def && !is_ours) {
+        /* Protects faces opened directly at a named instance (FT_New_Face(..., inst << 16)). */
+        pthread_mutex_lock(&g_live_mu);
+        macsmooth_face_live_t *node = live_find_or_create_locked(face, true);
+        if (node) node->caller_set_yaxs = true;
+        pthread_mutex_unlock(&g_live_mu);
+        if (coords != stack_coords) free(coords);
+        return;
+    }
+
+    FT_Fixed cur_wght = coords[st.wght_axis_idx];
+    FT_Fixed target = macsmooth_yaxs_eval_table(st.yaxs_pts, st.yaxs_pt_count, cur_wght,
+                                                st.yaxs_min, st.yaxs_max);
+    bool want_active = !fixed_near(target, st.yaxs_def);
+    if (!want_active && !vs.yaxs_applied) {
+        if (coords != stack_coords) free(coords);
+        return;
+    }
+
+    if (cur_yaxs != target) {
+        coords[st.yaxs_axis_idx] = target;
+        if (syms->FT_Set_Var_Design_Coordinates(face, st.num_axes, coords) == 0) {
+            pthread_mutex_lock(&g_live_mu);
+            macsmooth_face_live_t *node = live_find_or_create_locked(face, want_active);
+            if (node) {
+                node->yaxs_applied = want_active;
+                node->last_applied_yaxs = want_active ? target : 0;
+            }
+            pthread_mutex_unlock(&g_live_mu);
+            if (cfg->debug) {
+                fprintf(stderr,
+                        "[macsmooth] YAXS face=\"%s\" wght=%.2f -> %.3f (range %.2f..%.2f)\n",
+                        face->family_name ? face->family_name : "(null)",
+                        (double)cur_wght / 65536.0, (double)target / 65536.0,
+                        (double)st.yaxs_min / 65536.0, (double)st.yaxs_max / 65536.0);
+            }
+        }
+    } else {
+        pthread_mutex_lock(&g_live_mu);
+        macsmooth_face_live_t *node = live_find_or_create_locked(face, want_active);
+        if (node) {
+            node->yaxs_applied = want_active;
+            node->last_applied_yaxs = want_active ? target : 0;
         }
         pthread_mutex_unlock(&g_live_mu);
     }

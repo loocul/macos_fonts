@@ -256,6 +256,7 @@ EXPORT FT_Error FT_Load_Glyph(FT_Face face, FT_UInt glyph_index, FT_Int32 load_f
         double eff_grade = macsmooth_theme_effective_grade(cfg, theme_st);
         tl_in_opsz = 1;
         macsmooth_grad_apply(face, eff_grade, cfg, &g_real.opsz_syms);
+        macsmooth_yaxs_apply(face, cfg, &g_real.opsz_syms);
         tl_in_opsz = 0;
     }
     tl_in_hook = 1;
@@ -480,6 +481,7 @@ EXPORT FT_Error FT_Set_Var_Design_Coordinates(FT_Face face, FT_UInt num_coords, 
     FT_Error err = g_real.FT_Set_Var_Design_Coordinates(face, num_coords, coords);
     if (err == 0) {
         macsmooth_opsz_note_caller_design_coords(face, num_coords, coords, &g_real.opsz_syms);
+        macsmooth_yaxs_apply(face, macsmooth_config_get(), &g_real.opsz_syms);
     }
     tl_in_opsz = 0;
     return err;
@@ -526,6 +528,7 @@ EXPORT FT_Error FT_Set_MM_Design_Coordinates(FT_Face face, FT_UInt num_coords, F
             }
             macsmooth_opsz_note_caller_design_coords(face, n, fixed_coords, &g_real.opsz_syms);
         }
+        macsmooth_yaxs_apply(face, macsmooth_config_get(), &g_real.opsz_syms);
     }
     tl_in_opsz = 0;
     return err;

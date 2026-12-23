@@ -205,6 +205,7 @@ static void config_init_once(void) {
     g_cfg.center_x = parse_bool_env("MACSMOOTH_CENTER_X", true);
     g_cfg.only_hintnone = parse_bool_env("MACSMOOTH_ONLY_HINTNONE", true);
     g_cfg.opsz_enable = parse_bool_env("MACSMOOTH_OPSZ", true);
+    g_cfg.yaxs_enable = parse_bool_env("MACSMOOTH_YAXS", true);
     g_cfg.grade = parse_double_clamped("MACSMOOTH_GRADE", 0.0, -1.0, 1.0);
     g_cfg.dark_grade = parse_double_clamped("MACSMOOTH_DARK_GRADE", 0.0, -1.0, 1.0);
     g_cfg.high_contrast_grade = parse_double_clamped("MACSMOOTH_HIGH_CONTRAST_GRADE", 0.25, -1.0, 1.0);

@@ -42,8 +42,23 @@ bool macsmooth_filter_check_glyph(FT_Face face, FT_UInt glyph_index, FT_Library 
 void macsmooth_opsz_apply(FT_Face face, double logical_pt, const macsmooth_config_t *cfg,
                           const macsmooth_ft_opsz_syms_t *syms);
 
+#define MACSMOOTH_MAX_YAXS_PTS 32
+
+typedef struct {
+    FT_Fixed wght;
+    FT_Fixed yaxs;
+} macsmooth_yaxs_pt_t;
+
+/** Evaluate piecewise-linear YAXS target from sorted named-instance (wght, YAXS) knots. */
+FT_Fixed macsmooth_yaxs_eval_table(const macsmooth_yaxs_pt_t *pts, size_t count,
+                                   FT_Fixed cur_wght, FT_Fixed yaxs_min, FT_Fixed yaxs_max);
+
 /** Auto-bind variable font 'GRAD' optical grade axis from effective_grade in [-1.0, 1.0]. */
 void macsmooth_grad_apply(FT_Face face, double effective_grade, const macsmooth_config_t *cfg,
+                          const macsmooth_ft_opsz_syms_t *syms);
+
+/** Auto-interpolate hidden 'YAXS' from fvar named instances when caller drives 'wght' directly. */
+void macsmooth_yaxs_apply(FT_Face face, const macsmooth_config_t *cfg,
                           const macsmooth_ft_opsz_syms_t *syms);
 
 /** Return true if FT_GlyphSlot_Embolden should be suppressed on face under cfg->no_synth_bold. */
@@ -103,6 +118,9 @@ typedef struct macsmooth_face_live {
     bool caller_set_grad;
     bool grad_applied;
     FT_Fixed last_applied_grad;
+    bool caller_set_yaxs;
+    bool yaxs_applied;
+    FT_Fixed last_applied_yaxs;
     struct macsmooth_face_live *next;
 } macsmooth_face_live_t;
 

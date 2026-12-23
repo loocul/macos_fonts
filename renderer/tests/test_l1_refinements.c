@@ -338,9 +338,197 @@ static void compare_snaps(const glyph_snap_t *a, const glyph_snap_t *b, size_t n
     }
 }
 
+typedef struct {
+    double ital_opsz_kept;
+    double ital_yaxs_400;
+    double ital_yaxs_500;
+    double ital_yaxs_508;
+    double ital_yaxs_590_8;
+    double ital_yaxs_700;
+    double ital_yaxs_1000;
+    double ital_yaxs_explicit;
+    double ital_yaxs_inst5;
+    double ital_yaxs_after_reset0;
+    double ital_yaxs_blend_blocked;
+    double ital_yaxs_blend_reset;
+
+    double mono_yaxs_400;
+    double mono_yaxs_683;
+    double mono_yaxs_900;
+    double mono_qt_inst2_kept;
+    int64_t mono_adv_400;
+    uint64_t mono_ink_400;
+} yaxs_report_t;
+
+static void find_yaxs_axes(FT_Face face, FT_UInt *num_axes, FT_UInt *opsz_idx,
+                           FT_UInt *wght_idx, FT_UInt *yaxs_idx) {
+    FT_MM_Var *mm = NULL;
+    assert(FT_Get_MM_Var(face, &mm) == 0 && mm != NULL);
+    *num_axes = mm->num_axis;
+    *opsz_idx = (FT_UInt)-1;
+    *wght_idx = (FT_UInt)-1;
+    *yaxs_idx = (FT_UInt)-1;
+    for (FT_UInt i = 0; i < mm->num_axis; i++) {
+        if (mm->axis[i].tag == FT_MAKE_TAG('o', 'p', 's', 'z')) *opsz_idx = i;
+        if (mm->axis[i].tag == FT_MAKE_TAG('w', 'g', 'h', 't')) *wght_idx = i;
+        if (mm->axis[i].tag == FT_MAKE_TAG('Y', 'A', 'X', 'S')) *yaxs_idx = i;
+    }
+    FT_Done_MM_Var(face->glyph->library, mm);
+}
+
+static void set_ital_pango_coords(FT_Face f, FT_UInt n, FT_UInt opsz_i, FT_UInt yaxs_i,
+                                  FT_UInt wght_i, double wght) {
+    FT_Fixed c[32] = {0};
+    c[opsz_i] = (FT_Fixed)llround(14.0 * 65536.0);
+    c[yaxs_i] = (FT_Fixed)llround(400.0 * 65536.0);
+    c[wght_i] = (FT_Fixed)llround(wght * 65536.0);
+    assert(FT_Set_Var_Design_Coordinates(f, n, c) == 0);
+}
+
+static void set_mono_pango_coords(FT_Face f, FT_UInt n, FT_UInt yaxs_i, FT_UInt wght_i,
+                                  double wght) {
+    FT_Fixed c[32] = {0};
+    c[yaxs_i] = (FT_Fixed)llround(294.673 * 65536.0);
+    c[wght_i] = (FT_Fixed)llround(wght * 65536.0);
+    assert(FT_Set_Var_Design_Coordinates(f, n, c) == 0);
+}
+
+static int worker_yaxs(const char *root) {
+    char p_ital[1024], p_mono[1024];
+    snprintf(p_ital, sizeof(p_ital), "%s/System/Library/Fonts/SFNSItalic.ttf", root);
+    snprintf(p_mono, sizeof(p_mono), "%s/System/Library/Fonts/SFNSMono.ttf", root);
+
+    FT_Library lib = NULL;
+    assert(FT_Init_FreeType(&lib) == 0);
+
+    FT_Face fi = NULL, fm = NULL, fm_qt = NULL;
+    assert(FT_New_Face(lib, p_ital, 0, &fi) == 0);
+    assert(FT_New_Face(lib, p_mono, 0, &fm) == 0);
+    assert(FT_New_Face(lib, p_mono, (2L << 16), &fm_qt) == 0);
+
+    FT_UInt fi_n = 0, fi_opsz = 0, fi_wght = 0, fi_yaxs = 0;
+    FT_UInt fm_n = 0, fm_opsz = 0, fm_wght = 0, fm_yaxs = 0;
+    find_yaxs_axes(fi, &fi_n, &fi_opsz, &fi_wght, &fi_yaxs);
+    find_yaxs_axes(fm, &fm_n, &fm_opsz, &fm_wght, &fm_yaxs);
+    assert(fi_opsz != (FT_UInt)-1 && fi_wght != (FT_UInt)-1 && fi_yaxs != (FT_UInt)-1);
+    assert(fm_opsz == (FT_UInt)-1 && fm_wght != (FT_UInt)-1 && fm_yaxs != (FT_UInt)-1);
+
+    yaxs_report_t rep = {0};
+
+    /* 1. Pango-style reused FT_Face sequence on SFNSItalic.ttf */
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 400.0);
+    rep.ital_yaxs_400 = read_axis(fi, fi_n, fi_yaxs);
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 500.0);
+    rep.ital_opsz_kept = read_axis(fi, fi_n, fi_opsz);
+    rep.ital_yaxs_500 = read_axis(fi, fi_n, fi_yaxs);
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 508.0);
+    rep.ital_yaxs_508 = read_axis(fi, fi_n, fi_yaxs);
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 590.8);
+    rep.ital_yaxs_590_8 = read_axis(fi, fi_n, fi_yaxs);
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 700.0);
+    rep.ital_yaxs_700 = read_axis(fi, fi_n, fi_yaxs);
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 1000.0);
+    rep.ital_yaxs_1000 = read_axis(fi, fi_n, fi_yaxs);
+
+    /* Explicit caller YAXS=600.0 preserved */
+    FT_Fixed exp_c[32] = {0};
+    exp_c[fi_opsz] = (FT_Fixed)llround(14.0 * 65536.0);
+    exp_c[fi_yaxs] = (FT_Fixed)llround(600.0 * 65536.0);
+    exp_c[fi_wght] = (FT_Fixed)llround(508.0 * 65536.0);
+    assert(FT_Set_Var_Design_Coordinates(fi, fi_n, exp_c) == 0);
+    assert(FT_Set_Pixel_Sizes(fi, 0, 26) == 0);
+    assert(FT_Load_Char(fi, 'H', FT_LOAD_NO_HINTING | FT_LOAD_RENDER) == 0);
+    rep.ital_yaxs_explicit = read_axis(fi, fi_n, fi_yaxs);
+
+    /* Named instance 5 (Medium Italic) preserved; instance 0 resets auto-YAXS */
+    assert(FT_Set_Named_Instance(fi, 5) == 0);
+    assert(FT_Load_Char(fi, 'H', FT_LOAD_NO_HINTING | FT_LOAD_RENDER) == 0);
+    rep.ital_yaxs_inst5 = read_axis(fi, fi_n, fi_yaxs);
+    assert(FT_Set_Named_Instance(fi, 0) == 0);
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 508.0);
+    rep.ital_yaxs_after_reset0 = read_axis(fi, fi_n, fi_yaxs);
+
+    /* Blend override blocks auto-YAXS; NULL resumes */
+    FT_Fixed blend[32] = {0};
+    assert(FT_Set_Var_Blend_Coordinates(fi, fi_n, blend) == 0);
+    assert(FT_Load_Char(fi, 'H', FT_LOAD_NO_HINTING | FT_LOAD_RENDER) == 0);
+    rep.ital_yaxs_blend_blocked = read_axis(fi, fi_n, fi_yaxs);
+    assert(FT_Set_Var_Blend_Coordinates(fi, 0, NULL) == 0);
+    set_ital_pango_coords(fi, fi_n, fi_opsz, fi_yaxs, fi_wght, 508.0);
+    rep.ital_yaxs_blend_reset = read_axis(fi, fi_n, fi_yaxs);
+
+    /* 2. Pango-style sequence on SFNSMono.ttf */
+    set_mono_pango_coords(fm, fm_n, fm_yaxs, fm_wght, 400.0);
+    rep.mono_yaxs_400 = read_axis(fm, fm_n, fm_yaxs);
+    assert(FT_Set_Pixel_Sizes(fm, 0, 26) == 0);
+    rep.mono_ink_400 = measure_text_ink(fm, "HOnxHOnxHOnx");
+    rep.mono_adv_400 = (int64_t)fm->glyph->metrics.horiAdvance;
+
+    set_mono_pango_coords(fm, fm_n, fm_yaxs, fm_wght, 683.293);
+    rep.mono_yaxs_683 = read_axis(fm, fm_n, fm_yaxs);
+    set_mono_pango_coords(fm, fm_n, fm_yaxs, fm_wght, 900.0);
+    rep.mono_yaxs_900 = read_axis(fm, fm_n, fm_yaxs);
+
+    /* 3. Qt6-style named instance open (FT_New_Face(..., 2 << 16)) stays preserved */
+    assert(FT_Set_Pixel_Sizes(fm_qt, 0, 26) == 0);
+    assert(FT_Load_Char(fm_qt, 'H', FT_LOAD_NO_HINTING | FT_LOAD_RENDER) == 0);
+    FT_Fixed qt_c[32] = {0};
+    assert(FT_Get_Var_Design_Coordinates(fm_qt, fm_n, qt_c) == 0);
+    qt_c[fm_wght] = (FT_Fixed)llround(550.0 * 65536.0);
+    assert(FT_Set_Var_Design_Coordinates(fm_qt, fm_n, qt_c) == 0);
+    assert(FT_Load_Char(fm_qt, 'H', FT_LOAD_NO_HINTING | FT_LOAD_RENDER) == 0);
+    rep.mono_qt_inst2_kept = read_axis(fm_qt, fm_n, fm_yaxs);
+
+    FT_Done_Face(fm_qt);
+    FT_Done_Face(fm);
+    FT_Done_Face(fi);
+    FT_Done_FreeType(lib);
+
+    fwrite(&rep, sizeof(rep), 1, stdout);
+    return 0;
+}
+
+static size_t spawn_worker_yaxs(const char *self, const char *root, const char *preload,
+                                const char *yaxs_env, void *out, size_t max_b) {
+    int fds[2];
+    assert(pipe(fds) == 0);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        close(fds[0]);
+        dup2(fds[1], STDOUT_FILENO);
+        close(fds[1]);
+        setenv("LD_PRELOAD", preload, 1);
+        setenv("MACSMOOTH_ENABLE", "1", 1);
+        setenv("MACSMOOTH_OPSZ", "1", 1);
+        setenv("MACSMOOTH_YAXS", yaxs_env, 1);
+        setenv("MACSMOOTH_GRADE", "0", 1);
+        setenv("FREETYPE_PROPERTIES", "cff:no-stem-darkening=1", 1);
+        execl(self, self, "--worker-yaxs", root, (char *)NULL);
+        _exit(127);
+    }
+    close(fds[1]);
+    size_t total = 0;
+    unsigned char *dst = (unsigned char *)out;
+    while (total < max_b) {
+        ssize_t n = read(fds[0], dst + total, max_b - total);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        total += (size_t)n;
+    }
+    close(fds[0]);
+    int st = 0;
+    assert(waitpid(pid, &st, 0) == pid);
+    assert(WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    return total;
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--worker-grad") == 0) {
         return worker_grad(argv[2]);
+    }
+    if (argc == 3 && strcmp(argv[1], "--worker-yaxs") == 0) {
+        return worker_yaxs(argv[2]);
     }
     if (argc == 5 && strcmp(argv[1], "--worker-snap") == 0) {
         return worker_dump_snap(argv[2], atoi(argv[3]), atoi(argv[4]));
@@ -453,6 +641,44 @@ int main(int argc, char **argv) {
     compare_snaps(mb_plain, mb_emb, 95, "Menlo Bold NO_SYNTH_BOLD=auto", 1);
     compare_snaps(mr_plain, mr_emb_auto, 95, "Menlo Regular NO_SYNTH_BOLD=auto", 0);
     compare_snaps(mr_plain, mr_emb_all, 95, "Menlo Regular NO_SYNTH_BOLD=1", 1);
+
+    /* 3. YAXS named-instance interpolation tests */
+    char p_ital[1024], p_mono[1024];
+    snprintf(p_ital, sizeof(p_ital), "%s/System/Library/Fonts/SFNSItalic.ttf", root);
+    snprintf(p_mono, sizeof(p_mono), "%s/System/Library/Fonts/SFNSMono.ttf", root);
+    if (access(p_ital, R_OK) == 0 && access(p_mono, R_OK) == 0) {
+        yaxs_report_t y_on = {0}, y_off = {0};
+        assert(spawn_worker_yaxs(argv[0], root, lib_path, "1", &y_on, sizeof(y_on)) ==
+               sizeof(y_on));
+        assert(spawn_worker_yaxs(argv[0], root, lib_path, "0", &y_off, sizeof(y_off)) ==
+               sizeof(y_off));
+
+        assert_close(y_on.ital_opsz_kept, 14.0, "YAXS preserves opsz=14");
+        assert_close(y_on.ital_yaxs_400, 400.0, "SFNSItalic wght=400 YAXS=400");
+        assert_close(y_on.ital_yaxs_500, 433.33, "SFNSItalic wght=500 YAXS=433.33");
+        assert_close(y_on.ital_yaxs_508, 436.0, "SFNSItalic wght=508 YAXS=436");
+        assert_close(y_on.ital_yaxs_590_8, 419.2, "SFNSItalic wght=590.8 YAXS=419.2");
+        assert_close(y_on.ital_yaxs_700, 430.0, "SFNSItalic wght=700 YAXS=430");
+        assert_close(y_on.ital_yaxs_1000, 400.0, "SFNSItalic wght=1000 YAXS=400");
+        assert_close(y_on.ital_yaxs_explicit, 600.0, "caller explicit YAXS=600 preserved");
+        assert_close(y_on.ital_yaxs_inst5, 436.0, "named inst 5 YAXS=436 preserved");
+        assert_close(y_on.ital_yaxs_after_reset0, 436.0, "inst 0 reset resumes auto YAXS=436");
+        assert_close(y_on.ital_yaxs_blend_blocked, 400.0, "blend blocks auto YAXS");
+        assert_close(y_on.ital_yaxs_blend_reset, 436.0, "blend NULL resumes auto YAXS=436");
+
+        assert_close(y_on.mono_yaxs_400, 324.334, "SFNSMono wght=400 YAXS=324.334");
+        assert_close(y_on.mono_yaxs_683, 335.835, "SFNSMono wght=683.293 YAXS=335.835");
+        assert_close(y_on.mono_yaxs_900, 294.673, "SFNSMono wght=900 YAXS=294.673");
+        assert_close(y_on.mono_qt_inst2_kept, 324.334, "Qt6 inst 2 YAXS=324.334 preserved");
+        assert(y_on.mono_adv_400 == y_off.mono_adv_400);
+        assert(y_on.mono_ink_400 > y_off.mono_ink_400);
+
+        assert_close(y_off.ital_yaxs_508, 400.0, "MACSMOOTH_YAXS=0 SFNSItalic default");
+        assert_close(y_off.mono_yaxs_400, 294.673, "MACSMOOTH_YAXS=0 SFNSMono default");
+
+        printf("PASS %-36s mono_ink=%llu->%llu adv_diff=0\n", "MACSMOOTH_YAXS=1",
+               (unsigned long long)y_off.mono_ink_400, (unsigned long long)y_on.mono_ink_400);
+    }
 
     return 0;
 }

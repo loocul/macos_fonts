@@ -21,6 +21,7 @@
 
 #include "config.h"
 #include "dilation.h"
+#include "filter.h"
 #include "fir_filter.h"
 #include "outline_dilate.h"
 
@@ -375,6 +376,7 @@ static void test_config_and_dilation(void) {
     const macsmooth_config_t *cfg = macsmooth_config_get();
     CHECK(cfg != NULL);
     CHECK(cfg->enabled);
+    CHECK(cfg->yaxs_enable);
     CHECK(cfg->level == 3);
     CHECK(cfg->dark_level == 4);
     CHECK(fabs(cfg->strength - 1.0) < 1e-9);
@@ -793,6 +795,27 @@ int main(int argc, char **argv) {
 
     test_config_and_dilation();
     test_synthetic_outline_and_fir(ttf, ttf_len);
+
+    {
+        const macsmooth_yaxs_pt_t pts[4] = {
+            { 400 << 16, 400 << 16 },
+            { 508 << 16, 436 << 16 },
+            { 590 << 16, 420 << 16 },
+            { 700 << 16, 430 << 16 },
+        };
+        const FT_Fixed ymin = 400 << 16;
+        const FT_Fixed ymax = 1000 << 16;
+        CHECK(macsmooth_yaxs_eval_table(NULL, 0, 500 << 16, ymin, ymax) == ymin);
+        CHECK(macsmooth_yaxs_eval_table(pts, 4, 200 << 16, ymin, ymax) == (400 << 16));
+        CHECK(macsmooth_yaxs_eval_table(pts, 4, 400 << 16, ymin, ymax) == (400 << 16));
+        CHECK(macsmooth_yaxs_eval_table(pts, 4, 454 << 16, ymin, ymax) == (418 << 16));
+        CHECK(macsmooth_yaxs_eval_table(pts, 4, 508 << 16, ymin, ymax) == (436 << 16));
+        CHECK(macsmooth_yaxs_eval_table(pts, 4, 549 << 16, ymin, ymax) == (428 << 16));
+        CHECK(macsmooth_yaxs_eval_table(pts, 4, 900 << 16, ymin, ymax) == (430 << 16));
+        const macsmooth_yaxs_pt_t clamped[1] = { { 400 << 16, 1200 << 16 } };
+        CHECK(macsmooth_yaxs_eval_table(clamped, 1, 400 << 16, ymin, ymax) == ymax);
+        printf("PASS yaxs_eval_table\n");
+    }
 
     const char *lib_path = getenv("MACSMOOTH_LIB");
     if (lib_path && *lib_path) {
