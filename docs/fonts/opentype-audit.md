@@ -40,7 +40,7 @@ OpenType 五大标准注册轴为：`wght`（字重）、`wdth`（字宽）、`o
   - `HGHT`：锁屏自适应数字（`ADTNumeric.ttc`）及原版 `PingFangUI` 的字框高度调节轴；
   - `SOFT`：仅 `ADTNumeric.ttc` 中的 `.New York Soft Numeric`（4 个字面），调节数字转角圆润度；
   - `WDTH`（全大写）：原版 `PingFangUI.ttc` 专有隐藏宽度轴（标准轴为小写 `wdth`）。
-- **运行时替换版 `PingFangUI.ttc` 说明**：[data/fonts/catalog/01_Apple_UI/PingFang_Variable/PingFangUI.ttc](../../data/fonts/catalog/01_Apple_UI/PingFang_Variable/PingFangUI.ttc) 为外部提取转换的非 `hvgl` 版本（`PingFangUI.tahoe.26.4.1.wght.wdth.ttc`），含 5 个字面（`PingFang UI SC/TC/HK/MO/JA`），仅使用标准 `glyf`/`gvar` 与标准轴 **`wght [100:500:900]`、`wdth [80:100:120]`**，Linux FreeType 完全可读。
+- **运行时替换版 `PingFangUI.ttc` 说明**：`data/fonts/catalog/01_Apple_UI/PingFang_Variable/PingFangUI.ttc` 为外部提取转换的非 `hvgl` 版本（`PingFangUI.tahoe.26.4.1.wght.wdth.ttc`），含 5 个字面（`PingFang UI SC/TC/HK/MO/JA`），仅使用标准 `glyf`/`gvar` 与标准轴 **`wght [100:500:900]`、`wdth [80:100:120]`**，Linux FreeType 完全可读。
 
 ### B. 其余 26 个仅含标准轴的可变字体（全量列表）
 
@@ -97,3 +97,34 @@ OpenType 五大标准注册轴为：`wght`（字重）、`wdth`（字宽）、`o
 | 8 | `.SF Telugu` | `0C00–0C7F` | 100/101 (99.0%) | 880 |
 
 关键特性：**零拉丁字母/数字**（ASCII 仅含空格 `U+0020` 与冒号 `U+003A`），必须作为后备层挂载在西文字体后；采用标准 OpenType `GSUB`/`GPOS` 而非 AAT `morx`，Linux HarfBuzz 可直接正常整形。
+
+## 5. Linux 支持状态、Hook 可行性与无用表分级
+
+> 本节为本工作区关于 Apple 私有表与非标准轴 Linux 支持状态及 `LD_PRELOAD` Hook 边界的权威出处；其他文档仅引用本节结论。
+
+### 5.1 5 个非标准私有轴的支持与 Hook 边界
+
+| 私有轴 | 涉及字体 | Linux 支持状态 | `LD_PRELOAD` Hook 可行性与结论 |
+|---|---|---|---|
+| `GRAD` | `SFNS*`、`NewYork*`、`SFCompact*`、`ADTNumeric.ttc` | **运行时完整支持** | 已在 `libft_macsmooth.so` 中归一化自动驱动，兼容异构设计范围（如 `[400..1000]` 与 `[0..1]`），联动深色/高对比度主题，并尊重调用方显式坐标与命名实例。 |
+| `YAXS` | `SFNSItalic.ttf`、`SFNSMono*.ttf`、`SFMono*-Terminal.ttf` | **运行时完整支持** | 8 大 macOS 27 框架（`AppKit`/`CoreGraphics`/`CoreText`/`CoreUI`/`SwiftUI`/`UIFoundation`/`libFontParser`/`libhvf`）均无硬编码引用；实际为纯纵向字重补偿轴，直接烘焙在 `fvar` 命名实例中（见 [RE-10](../../renderer/docs/re-findings.md#re-10-private-variation-axes-wdth-hght-yaxs-across-8-macos-27-frameworks--linux-toolkit-audit)）。Qt6 通过命名实例原生生效；`libft_macsmooth.so`（`MACSMOOTH_YAXS=1`）为绕过命名实例的 Pango/Cairo/GTK4 调用方自动从 `fvar` 命名实例表分段线性插值补齐。 |
+| `WDTH`（全大写） | 原版 `PingFangUI.ttc` | 仅离线保留 | 8 大 macOS 27 框架均为 **0 命中**（`CoreText` 仅映射小写 `'wdth'`）；仅在调用方显式传 FourCC 时经 `libFontParser` 按 `F2Dot14` 索引透传给 `HVF_set_axis_value`。离线由 [hvgl2ot](../../tools/hvgl2ot/docs/re-findings.md) 保留；运行时字体集已换用标准小写 `wdth` 转换版 `PingFangUI.ttc`，无需运行时 Hook。 |
+| `HGHT` | `ADTNumeric.ttc`、原版 `PingFangUI.ttc` | 仅离线保留 / 无自动驱动 | 8 大 macOS 27 框架均为 **0 命中**（`libFontParser` 已知轴名表亦不含 `WDTH`/`HGHT`/`YAXS`）；仅在锁屏 UI 或调用方显式传 FourCC 时经通用可变字体管线生效（`ADTNumeric.ttc` 配套 `gvar`/`HVAR`/`VVAR`/`MVAR` 并已从运行时字体集剔除；原版 `PingFangUI.ttc` 仅改轮廓纵向比例且命名实例均固定为 `500`）。不适合底层 Hook。 |
+| `SOFT` | `ADTNumeric.ttc` | 无自动驱动（字体已剔除） | 锁屏数字圆润度滑块，同属 UI 主动传入参数且对应字体已从运行时字体集剔除；不适合通过底层 Hook 驱动。 |
+
+### 5.2 34 个非标准 / Apple 私有 / AAT 表的分级与 Hook 边界
+
+1. **已解决或由 Linux 上游原生支持**：
+   - `hvgl` / `hvpm`：离线由 [hvgl2ot](../../tools/hvgl2ot/docs/re-findings.md) 完整编译为 `glyf+gvar` 或 `VARC`；运行时 Hook 需拦截 `FT_Open_Face` 伪造占位 `glyf`/`loca`，且会被 Fontconfig 扫描、HarfBuzz 直读 SFNT 和静态链接应用（Chrome/Firefox/Electron）击穿，因此明确不做运行时 Hook（见 [renderer/AGENTS.md](../../renderer/AGENTS.md)）。
+   - `sbix`（`Apple Color Emoji.ttc`）：FreeType 原生解码，配合 [Fontconfig 配置](../../configs/fontconfig/README.md) 单独开启 `embeddedbitmap=true`，并在 `libft_macsmooth.so` 通过 `FT_HAS_COLOR` 跳过轮廓膨胀。
+   - `cmap format 13`（`LastResort.otf`）：由 `05-scan-lastresort.conf` 清空虚报语言标记并沉底，避免截断回退链。
+   - `CFF2`（`SFIndia.ttc`、`NovemberIndia.otf`、`OctoberIndia.otf`）：FreeType + HarfBuzz 原生渲染。
+   - `morx` / `feat` / `kerx`（实测 18 个字体全为 v2/v3，0 个 v4）/ `ankr`（13 个字体，v0）/ `trak`（37 个字体）：Linux HarfBuzz 15 已原生支持（验证细节见 [renderer/docs/re-findings.md](../../renderer/docs/re-findings.md) RE-4/RE-8）。动态链接 `libharfbuzz.so.0` 且漏传 `hb_font_set_ptem` 的应用理论上可 Hook 补齐，但 GTK4/Qt6 已传 `ptem`，而静态内置 HarfBuzz 的 Firefox 无法通过 `LD_PRELOAD` 拦截。
+2. **架构上无法通过 FreeType / HarfBuzz Hook 完整实现（上层排版 / 编辑器 / 元数据层）**：
+   - 段落与行布局表：`just`（45 字体，含 `TFont::GetTrackingFloor`）、`opbd`（2 字体）、`bsln`（28 字体）、`lcar`（2 字体）——依赖断行、行宽、跨 run 基线对齐或编辑器光标选区上下文，底层渲染 Hook 无法介入。
+   - 查询与已被替代的元数据表：`Zapf`（50 字体，字形元数据索引）、`prop`（59 字体，Linux 统一由 Unicode/FriBidi/ICU/HarfBuzz 处理双向与镜像属性）、`ltag`（25 字体，旧式语言标签映射）。
+3. **Apple 特殊场景专用（非通用 Linux 桌面文本渲染）**：
+   - `strk`（`MacintoshSkeletal.otf` 开机 “hello” 单线骨架动画）、`bgcl` / `cntr`（`Apple Color Emoji.ttc` 私有辅助元数据，不影响 `sbix` PNG 渲染）、`cidg`（原版 `PingFangUI.ttc` 伴生索引，转码后无需保留）、`COLR`（系统内仅 `SFCash-Chiseled.otf` Apple Pay 专用彩色数字）。
+4. **纯历史遗留与构建工具残留（对现代 Linux 渲染无用）**：
+   - Classic Mac / 早期 AAT：`fond`（33）、`clas`（1：`Skia.ttf`）、`fdsc`（18）、`fmtx`（5）、`xref`（2）、`bdat` / `bloc` / `bhed`（纯点阵 `NISC18030.ttf` 已剔除；其余 5 字体内嵌低分屏点阵在 HiDPI 下由 `embeddedbitmap=false` 关闭，且 FreeType 本身已原生支持，无需 Hook）。
+   - 工具与厂商残留：`FFTM`（33）、`TSIV`（6）、`MTfn`（3）、`BUSG` / `SOPG`（1）、`CVTM` / `TPNM`（1）、`LCCL` / `LCCN`（1）。

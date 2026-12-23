@@ -1,7 +1,20 @@
-# Phase 1 Reverse-Engineering Findings — macOS 27 (`26B7131`, `arm64e`)
+# macOS 27 Font Rendering Reverse-Engineering Findings (`26B7131`, `arm64e`)
 
 > Reverse-engineering documentation derived from IDA Pro analysis of macOS 27 (`26B7131`, `dyld_shared_cache_arm64e_x1`).
-> Target Linux environment: Fedora 45 (`x86_64`), Wayland (Niri), **189.4 PPI HiDPI** (typical UI/body sizes 10–13 pt render at 26–34 physical px).
+> Target Linux environment: Fedora (`x86_64`), Wayland (Niri), **189.4 PPI HiDPI** (typical UI/body sizes 10–13 pt render at 26–34 physical px).
+
+## Contents
+
+- [RE-1: Layer 2 Outline Dilation & Font Smoothing (`CoreGraphics`)](#re-1-layer-2-outline-dilation--font-smoothing-coregraphics)
+- [RE-2: Layer 2 Rasterizer & Layer 3 Gamma / Contrast LUT Reference (`CoreGraphics`)](#re-2-layer-2-rasterizer--layer-3-gamma--contrast-lut-reference-coregraphics)
+- [RE-3: Layer 1 `opsz` Optical Size Binding (`CoreText` & `libFontParser.dylib`)](#re-3-layer-1-opsz-optical-size-binding-coretext--libfontparserdylib)
+- [RE-4: Layer 1 AAT `trak` Tracking (`CoreText`)](#re-4-layer-1-aat-trak-tracking-coretext)
+- [RE-5: Layer 1 `'GRAD'` Optical Grade & Linux Toolkit Verification](#re-5-layer-1-grad-optical-grade--linux-toolkit-verification)
+- [RE-6: CoreGraphics `_vKernel` & `AppKit` / `UIFoundation` / `CoreUI` Polarity Linkage](#re-6-coregraphics-_vkernel--appkit--uifoundation--coreui-polarity-linkage)
+- [RE-7: Layer 2 Edge Cases — Quantization Table, Size Cutoff, AA Contrast Shaping & Rotated/Vertical Transforms](#re-7-layer-2-edge-cases--quantization-table-size-cutoff-aa-contrast-shaping--rotatedvertical-transforms)
+- [RE-8: Layer 1 Extended CoreText Shaping & Layout Parity](#re-8-layer-1-extended-coretext-shaping--layout-parity-tracking-floor-ankrkerx-opbdjust-cross-script-metrics--baselines)
+- [RE-9: Layer 3 GPU Compositing (`QuartzCore` / Metal) & Linux Toolkit Audit](#re-9-layer-3-gpu-compositing-quartzcore--metal--linux-toolkit-audit)
+- [RE-10: Private Variation Axes (`WDTH`, `HGHT`, `YAXS`) Across 8 macOS 27 Frameworks & Linux Toolkit Audit](#re-10-private-variation-axes-wdth-hght-yaxs-across-8-macos-27-frameworks--linux-toolkit-audit)
 
 ---
 
@@ -10,9 +23,11 @@
 | Binary | In-Cache Path | Base Address | Notes |
 | :--- | :--- | :--- | :--- |
 | `CoreGraphics` | `/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics` | `0x181e98000` | `libRIP.A.dylib` is merged into `CoreGraphics` in macOS 27 |
-| `CoreText` | `/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText` | `0x18dfe6000` | Optical size (`opsz`) & AAT `trak` |
-| `libFontParser.dylib` | `/System/Library/PrivateFrameworks/FontServices.framework/libFontParser.dylib` | `0x19395d000` | Named-instance `opsz` & bitmap provider queries |
+| `CoreText` | `/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText` | `0x18dfe6000` | Optical size (`opsz`), AAT `trak`, `GRAD`, `kerx`/`ankr`/`bsln`, named instances |
+| `libFontParser.dylib` | `/System/Library/PrivateFrameworks/FontServices.framework/libFontParser.dylib` | `0x19395d000` | Named-instance `opsz`, axis registry, `hvgl` passthrough, bitmap provider queries |
 | `QuartzCore` | `/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore` | `0x18dae8000` | `CA::CG` / `CA::OGL` / Metal glyph compositing & gamma LUTs |
+| `AppKit` / `UIFoundation` / `CoreUI` / `SwiftUI` | macOS system frameworks | *(in `dyld_shared_cache_arm64e_x1`)* | Audited for polarity/smoothing linkage (RE-6) and `WDTH`/`HGHT`/`YAXS` references (RE-10) |
+| `libhvf.dylib` | `/usr/lib/libhvf.dylib` | *(see `hvgl2ot`)* | Detailed HVF/`hvgl` reverse engineering lives in [tools/hvgl2ot/docs/re-findings.md](../../tools/hvgl2ot/docs/re-findings.md) |
 
 ---
 
@@ -179,7 +194,7 @@ Because CoreGraphics shifts opposing edges by $\pm dx$ and $\pm dy$, **total str
 - **Linux App-Level Compositor Tuning (Reference)**:
   - **Ghostty**: `alpha-blending = linear-corrected`
   - **Kitty**: `text_composition_strategy = platform` (or `2.0 0`)
-  - **Firefox / Skia / Qt6**: configure compositor gamma/stem contrast (`gfx.font_rendering.cleartype_params.*` / Skia `gamma = 2.0`) rather than altering FreeType coverage bitmaps.
+  - **Firefox (`WebRender`)**: configure `gfx.font_rendering.freetype.gamma = 2000` and `gfx.font_rendering.freetype.enhanced_contrast = 0` on Linux (see RE-5, RE-9, and [configs/layer3/README.md](../../configs/layer3/README.md)) rather than altering FreeType coverage bitmaps.
 
 ---
 
@@ -266,28 +281,7 @@ Verified on `gtk4-4.24.2`, `cairo-1.18.6`, `qt6-qtbase-6.12.1`, `firefox-162.0`,
 
 ---
 
-## Implementation Parameters for Phase 2 & Phase 3
-
-1. **`libft_macsmooth.so` (Layer 2)**:
-   - Hook `FT_Load_Glyph` / `FT_Load_Char` with `_Thread_local` re-entrancy guard and strip-then-render (`FT_LOAD_RENDER`) flow.
-   - Compute physical pixel scale from `face->size->metrics.x_ppem` / `y_ppem` (or `sqrt(|xx*yy - xy*yx|)` when transformed; let `scale = (double)y_ppem`).
-   - Dilation coefficients (`AppleFontSmoothing` presets, `MACSMOOTH_LEVEL` default **`2`**):
-     - Level `0`: `(0.0, 0.0)` (disabled)
-     - Level `1` (Light): `cx = 0.007986`, `cy = 0.010043`
-     - Level `2` (Medium, **macOS 27 default**): `cx = 0.012100`, `cy = 0.015125`
-     - Level `3` (Strong): `cx = 0.016940`, `cy = 0.020570`
-   - Formula in FreeType 26.6 fixed-point (`1 px = 64`):
-     - `dx = fmin(cx * scale, 0.3) * strength`
-     - `dy = fmin(cy * scale, 0.3) * strength`
-     - `x_strength = llround(2.0 * dx * 64.0)` (capped at `2 * 0.3 * 64 = 38.4` at `strength = 1.0`)
-     - `y_strength = llround(2.0 * dy * 64.0)`
-   - When `MACSMOOTH_DILATOR=cg` (default), use the monotonic quadrant-shifted dilator with miter-capped/bevel joins in `src/outline_dilate.c`; use `FT_Outline_EmboldenXY` only when `MACSMOOTH_DILATOR=ft` or as fallback.
-   - **Do NOT alter `slot->metrics.horiAdvance`, `slot->metrics.vertAdvance`, `slot->advance.x`, `slot->advance.y`, `slot->linearHoriAdvance`, or `slot->linearVertAdvance`** (matches CoreGraphics dilation invariance for all fonts, and strictly preserves monospace terminal/editor grids).
-   - Guard against CFF double-darkening (detect `CFF ` / `CFF2` driver or SFNT table) and skip bitmaps, color fonts (`FT_HAS_COLOR`), `LastResort`/icon families, and Unicode PUA codepoints (`U+E000..U+F8FF`, `U+F0000..U+FFFFD`, `U+100000..U+10FFFD`).
-
-2. **Layer 1 (`opsz` & `trak`)**:
-   - First probe `Qt6`, `GTK4/Pango`, `Firefox`, and `Ghostty`/`Kitty` (`MACSMOOTH_PROBE_L1=1`) to observe whether `opsz` and `hb_font_set_ptem` are already passed as logical `pt`, mistakenly passed as physical `px`, or omitted (`0`).
-   - Where missing, bind `'opsz'` = `clamp(logical_pt, min, max)` only when unset/default, and populate `hb_font_set_ptem(font, logical_pt)` only when `hb_font_get_ptem(font) <= 0.0f`.
+*(Implementation details derived from RE-1–RE-10 live in [Layer 1 design](design/layer1-typography.md), [Layer 2 design](design/layer2-smoothing.md), and [Layer 3 design](design/layer3-compositing.md).)*
 
 ---
 
@@ -473,3 +467,41 @@ In `CA::CG::draw_glyph_bitmaps` (`0x18de89de4..0x18de89e2c`), foreground `RGB` (
 | **Firefox** | `162` (`libxul.so`, WebRender `gamma_lut.rs`) | Supports per-user prefs `gfx.font_rendering.freetype.gamma` (`2000` / `1800`) and `gfx.font_rendering.freetype.enhanced_contrast` (`0`). | Set `enhanced_contrast = 0` so WebRender does not stack extra contrast darkening on top of Layer 2 dilation + `_vKernel`. |
 | **Kitty** | `/usr/lib64/kitty/kitty/shaders/{cell.slang,linear2srgb.slang,alpha-blend.slang}` | Performs native IEC 61966-2-1 `srgb2linear`/`linear2srgb` blending plus `foreground_contrast_new` (`lerp(a, pow(a, gamma), (1 - fg_luma + bg_luma) * 0.5) * contrast`). Linux `platform` default is `1.0 0` (`TEXT_CONTRAST_IDENTITY = true` = pure linear blending; macOS `darwin` default is `1.7 30`). | Keep `text_composition_strategy 1.0 0` (or `platform` on Linux) to avoid double-darkening; `1.7 30` stacks aggressively onto Layer 2. |
 | **Ghostty** | Config schema (`alpha-blending`) | Exposes `alpha-blending = linear` vs `linear-corrected` (`sRGB` gamma-corrected alpha blending in GPU terminal shader). | `linear-corrected` (or `linear`) provides GPU linear blending out of the box when paired with `MACSMOOTH_THEME=auto`. |
+
+---
+
+## RE-10: Private Variation Axes (`WDTH`, `HGHT`, `YAXS`) Across 8 macOS 27 Frameworks & Linux Toolkit Audit
+
+> Verified against all 8 loaded macOS 27 (`26B7131`, `arm64e`) images in `dyld_shared_cache_arm64e_x1` (`AppKit`, `CoreGraphics`, `CoreText`, `CoreUI`, `SwiftUI`, `UIFoundation`, `libFontParser.dylib`, `libhvf.dylib`), font binaries under `data/macos-rootfs/`, and Fedora 45 runtime libraries (`FreeType 2.14.3`, `Qt 6.12.1`, `Pango/Cairo`).
+
+### 1. Zero Hard-Coded OS Framework References
+Full-image byte and ARM64 instruction scans across all 8 images (`ASCII` strings, little-endian `uint32` / `__objc_intobj` `CFNumber` constants, and `MOVK Wd/Xd, #hi, LSL#16` opcodes):
+
+| Axis Tag | FourCC | ASCII / LE `uint32` / `MOVK` Result |
+| :--- | :--- | :--- |
+| **`WDTH`** | `0x57445448` | **0 valid hits** across all 8 images (contrasts with lowercase `'wdth'` `0x77647468` at `0x1e2dd6100` and `'GRAD'` `0x47524144` at `0x1e2dd6070`). |
+| **`HGHT`** | `0x48474854` | **0 valid hits** across all 8 images. |
+| **`YAXS`** | `0x59415853` | **0 valid hits** across all 8 images (2 unaligned data-byte coincidences only, zero aligned instructions). |
+
+### 2. Verified Symbols & Generic Passthrough Paths
+
+| Image | Symbol / Address | Verified Behavior |
+| :--- | :--- | :--- |
+| `libFontParser.dylib` | Known axis table (`0x193ac4880`, strings `0x193bb6180`) | Registers 22 tags (`wght`, `wdth`, `opsz`, `serf`, `styl`, `slnt`, `GRAD`, `CASL`, `CRSV`, `FILL`, `ital`, `MONO`, `YTAS`, `XTRA`, `YTDE`, `YTFI`, `YTLC`, `XOPQ`, `YOPQ`, `YTUC`, `SOFT`, `WONK`); excludes `WDTH`, `HGHT`, and `YAXS`. |
+| `libFontParser.dylib` | `THierVariationsFont::IsHierVariationsFont` (`0x193a16260`) | Detects `hvgl` fonts via `HasTableTags` (`"lgvhdaehaehhxtmhpxam"`, 5 tags including `hvgl`, `head`, `hhea`, `maxp`). |
+| `libFontParser.dylib` | `THierVariationsFontHandler::GetOutlinePath` (`0x193a16a00`) | Iterates normalized `int16_t` `F2Dot14` coordinates at `[X20+0x60..+0x68]`, skips `0`, converts via `SCVTF D0, W8, #0xE` (`/ 16384.0`), and passes by axis index into `j__HVF_set_axis_value` (`0x193a16ab0` → `libhvf.dylib` `_HVF_set_axis_value` `0x205fe17b4`). |
+| `CoreText` | `DetermineVariationValue` (`0x18dff5408`) & switch loop (`0x18e094280`) | Hard-codes only `'slnt'`, lowercase `'wdth'` (`kWidthPercentScale` → `kWidthScale`), `'wght'` (`WeightOfClass`), and `'ital'`. |
+| `CoreText` | `TTenuousComponentFont::CopyCSSWidth` (`0x18e0fdd58`) | Queries `off_1E2DD60F0` (lowercase `'wdth'`) only; never maps `NSCTFontWidthTrait` or CSS `font-stretch` to uppercase `'WDTH'`. |
+| `CoreText` | `TBaseFont::CreateVariantWithSymbolicTraits` (`0x18e027308`, scoring loop `0x18e0278a0..0x18e027b90`) | Enumerates `fvar` named instances (PostScript names present in `CoreText` strings at `0x18e195df1` / `0x18e1f038b`); scores `(weightTrait², normalized GRAD²)` with `OpticalSizeValue` tie-breaking, never reading or writing `YAXS`. |
+
+### 3. Font-Binary Semantics (`WDTH`, `HGHT`, `YAXS`)
+- **Original `PingFangUI.ttc` (`hvgl`)**: All 32 subfonts declare hidden `WDTH [1..500..1000]` and `HGHT [1..500..1000]` with identity `avar`, and pin both axes to `500.0` in every named instance. `WDTH` drives horizontal outline proportions plus `HVAR` (`-200 / +200` on `1000` advance = `80%..120%` on `gid=183`); `HGHT` scales vertical outline proportions only (absent from `HVAR`; no `VVAR`/`MVAR`). Driven only when an upper caller explicitly passes the FourCC via `kCTFontVariationAttribute`.
+- **`ADTNumeric.ttc` (`glyf+gvar`)**: 3 subfonts (`.SF Adaptive Numeric`, `.SF Adaptive Soft Numeric`, `.New York Numeric`) expose public `HGHT [100..100..500]` (`flags=0`) backed by full `gvar`, `HVAR`, `VVAR`, and `MVAR` (`hcla`/`hcld`/`hdsc`/`hlgp`/`stro`/`strs`/`undo`/`unds`/`xhgt`). Every named instance pins `HGHT=100.0`; driven by upper lock-screen/poster UI supplying `HGHT` explicitly.
+- **`YAXS` (`SFNSItalic.ttf`, `SFNSMono.ttf`, `SFNSMonoItalic.ttf`, `SFMono-Terminal.ttf`, `SFMonoItalic-Terminal.ttf`)**: Pure-Y vertical weight-compensation axis (FreeType 300-glyph sweep: `SFNSMono` 296/296 glyphs `max_dy=336` vs `max_dx<=3`; `SFNSItalic` 296/297 glyphs `max_dy=381` vs `max_dx<=23`; absent from `HVAR`/`MVAR`, zero advance change). Non-default `YAXS` values are **baked directly into intermediate-weight `fvar` named instances**:
+  - `SFNSItalic.ttf` (`[400..400..1000]`): `Medium Italic` (`wght=508.0`) `YAXS=436.0`, `Semibold Italic` (`wght=590.8`) `YAXS=419.2`, `Bold Italic` (`wght=700.0`) `YAXS=430.0` (all other instances `400.0`).
+  - `SFNSMono*.ttf` / `SFMono*-Terminal.ttf` (`[294.673..294.673..900.0]`): `Regular` (`wght=400.0`) `YAXS=324.334`, `Medium` (`wght=483.535`) `YAXS=320.702`, `Semibold` (`wght=571.307`) `YAXS=324.939`, `Bold` (`wght=683.293`) `YAXS=335.835` (`Light` and `Heavy` master endpoints `294.673`).
+
+### 4. Linux Toolkit Behavior & `libft_macsmooth.so` Compensation (`MACSMOOTH_YAXS=1`)
+- **Qt 6.12.1 (`PyQt6`)**: Opens `fvar` named instances directly via `FT_New_Face(..., inst << 16)` / `FT_Set_Named_Instance`, automatically applying exact `YAXS` values (`436.0` / `419.2` / `430.0` on `SFNSItalic`, `324.334` / `320.702` / `324.939` / `335.835` on `SFNSMono`).
+- **Pango / Cairo (GTK4 stack)**: Opens `index=0` (`variable=True`) on a reused `FT_Face` and sets only `wght` (and `opsz`), passing default `YAXS` on every `FT_Set_Var_Design_Coordinates` call — losing `+0.8%..+2.2%` ink and `2–4` FUnit x-height compensation.
+- **Port solution**: `libft_macsmooth.so` extracts sorted `(wght, YAXS)` knots generically from `FT_MM_Var::namedstyle` (no hard-coded font names or constants) and linearly interpolates `YAXS` when callers leave it at default (`MACSMOOTH_YAXS=1`, default), while preserving named-instance opens (`Qt6`), explicit `YAXS`, and `FT_Set_Var_Blend_Coordinates` overrides. Verified live under Pango/Cairo: `System Font Medium Italic 14` → `433.333`, `Semibold Italic 14` → `420.110`, `Bold Italic 14` → `430.000`, `.SF NS Mono Regular 14` → `324.334`, `Medium 14` → `321.497`, `Bold 14` → `332.662` (`adv_diff=0`).

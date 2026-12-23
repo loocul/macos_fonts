@@ -27,9 +27,10 @@ Output: `renderer/build/libl1_probe.so` (`install: false`).
 ## Usage
 
 ```bash
+# from the workspace root
 MACSMOOTH_PROBE_L1=1 \
 MACSMOOTH_PROBE_LOG=/tmp/l1_probe.log \
-LD_PRELOAD=/home/loocul/work/macos_fonts/renderer/build/libl1_probe.so \
+LD_PRELOAD=$PWD/renderer/build/libl1_probe.so \
 your-application
 ```
 
@@ -37,4 +38,4 @@ your-application
 - `MACSMOOTH_PROBE_LOG` selects the log file. If unset, logs go to `stderr`.
 - The probe is not a standalone executable; it requires a target process to load it via `LD_PRELOAD`.
 
-The toolkit probe findings and the resulting Layer 1 design are recorded in [../../docs/spec.md](../../docs/spec.md) section 6.1.
+The toolkit probe findings and the resulting Layer 1 design are recorded in [../../docs/design/layer1-typography.md](../../docs/design/layer1-typography.md) §1.

@@ -41,7 +41,7 @@ Audit findings from RE-9 §4 determine how each Linux consumer pairs with `libft
 
 ## 4. Anti-Double-Darkening Pairing (Layer 2 + Layer 3)
 
-Because `libft_macsmooth.so` already applies macOS-matched horizontal dilation (`~8 px` / `~11 px` ramp) and vertical `_vKernel` widening (`+10.9%` thin-bar ink in RE-7), Layer 3 must **not** stack aggressive extra contrast boosts on top:
+Because `libft_macsmooth.so` already applies macOS-matched horizontal dilation (`~8 px` / `~11 px` ramp) and vertical `_vKernel` widening (`+10.9%` thin-bar ink in RE-6), Layer 3 must **not** stack aggressive extra contrast boosts on top:
 
 - **Dark text on light backgrounds (`MACSMOOTH_THEME=light`, or auto-detected bright polarity)**:
   - Layer 2 widens stems moderately; Layer 3 linear / `gamma = 2.0` blending naturally softens jagged diagonals without muddy thickening.

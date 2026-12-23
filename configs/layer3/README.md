@@ -30,7 +30,7 @@ Include [kitty.conf](kitty.conf) from your `~/.config/kitty/kitty.conf` (or `~/.
 include /path/to/macos_fonts/configs/layer3/kitty.conf
 ```
 
-(Adjust `<path/to/macos_fonts>` to your local clone path; Kitty also accepts relative includes under `~/.config/kitty/`.)
+(Adjust `/path/to/macos_fonts` to your local clone path; Kitty also accepts relative includes under `~/.config/kitty/`.)
 
 ### 3. Ghostty
 Add a `config-file` line in `~/.config/ghostty/config.ghostty` (or `~/.config/ghostty/config`):

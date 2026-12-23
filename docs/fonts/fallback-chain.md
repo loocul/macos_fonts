@@ -1,6 +1,6 @@
-# macOS 26 (`26B7131`) CoreText 默认字体回退链参考
+# macOS 27 (`26B7131`) CoreText 默认字体回退链参考
 
-本文档整理自 **macOS 26 (Build `26B7131`)** 官方系统镜像。
+本文档整理自 **macOS 27 (Build `26B7131`)** 官方系统镜像。
 
 由于现代 macOS 已移除磁盘上的松散 `DefaultFontFallbacks.plist` 与 `CTPresetFallbacks.plist`，本结果是通过 `liblzraven` 解码 `26B7131__MacOS/AssetData/payloadv2/image_patches/cryptex-system-arm64e.x1` 中的 `dyld_shared_cache`，并直接从 `CoreText.framework/Versions/A/CoreText` Mach-O 二进制的 `__TEXT.__cstring` 与 `__AUTH_CONST`（`__cfstring` / `__objc_dictobj` / `__objc_arrayobj`）常量字典**无损还原**得到。
 
@@ -24,7 +24,7 @@
 | `.AppleArabicFont-*` | `.SFArabic-*`（或传统 `GeezaPro`） | `data/fonts/provenance/macos-system/Library/Fonts/SFArabic.ttf` |
 | `.AppleUrduFont-*` | `.NotoNastaliqUrduUI` / `.DecoTypeNastaleeqUrduUI` | `data/fonts/provenance/macos-system/Library/Fonts/NotoNastaliq.ttc` / `DecoTypeNastaleeqUrdu.ttc` |
 | `.AppleThaiFont-*` | `.ThonburiUI`（可选 `SukhumvitSet`） | `data/fonts/provenance/macos-system/Library/Fonts/ThonburiUI.ttc` |
-| `.AppleIndicFont-*` | `.SFDevanagari`、`.SFBangla`、`.SFGujarati`、`.SFGurmukhi`、`.SFKannada`、`.SFMalayalam`、`.SFOdia`、`.SFTamil`、`.SFTelugu` | `data/fonts/provenance/macos-system/Library/Fonts/SFIndia.ttc`（macOS 26 新增合集） |
+| `.AppleIndicFont-*` | `.SFDevanagari`、`.SFBangla`、`.SFGujarati`、`.SFGurmukhi`、`.SFKannada`、`.SFMalayalam`、`.SFOdia`、`.SFTamil`、`.SFTelugu` | `data/fonts/provenance/macos-system/Library/Fonts/SFIndia.ttc`（macOS 26 引入，`26B7131` 沿用） |
 | `.TimesFB` | `Times`（`Times-Roman` 衬线回退） | `data/fonts/provenance/macos-system/Library/Fonts/Times.ttc` |
 | `.AppleSymbolsFB` | `AppleSymbols` | `data/fonts/provenance/macos-system/Library/Fonts/Apple Symbols.ttf` |
 | `.AppleColorEmojiUI` | `AppleColorEmoji` | `data/fonts/provenance/macos-system/Library/Fonts/Apple Color Emoji.ttc` |

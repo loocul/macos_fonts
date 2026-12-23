@@ -1,6 +1,8 @@
 # 模块化 Fontconfig 配置说明
 
-本目录采用 `conf.avail/`（模块仓库）+ `conf.d/`（软链接启用）结构设计，专门匹配 [data/fonts/catalog/](../../data/fonts/catalog/) 字体集合与 **189.4 PPI HiDPI** 屏幕。
+本目录采用 `conf.avail/`（模块仓库）+ `conf.d/`（软链接启用）结构设计，专门匹配本地准备的 `data/fonts/catalog/` 字体集合与 **189.4 PPI HiDPI** 屏幕。
+
+> 本仓库不包含字体二进制；部署前请先参考 [rootfs / OTA 提取](../../docs/extraction/rootfs-ota.md) 与 [系统字体清单](../../docs/fonts/system-font-catalog.md) 在本地准备好字体集合。
 
 ## 一、模块职责与启用状态
 
@@ -13,11 +15,11 @@
 | `25-compat-windows.conf` | `pattern` | **已启用** | 仅映射 Windows 专属字体（`微软雅黑`/`黑体`→`.PingFang UI SC`、`宋体`→`Songti SC`、`楷体`→`LXGW WenKai`、`Segoe UI`、`Consolas`）；排在回退链之前以便泛型族完整展开 |
 | `30-lang-cjk.conf` | `pattern` | **已启用** | 按 `zh-cn`/`zh-sg`/`zh-hans`/`zh-tw`/`zh-hant`/`zh-hk`/`zh-mo`/`ja`/`ko` 动态锁定各自首选 CJK 字体与标点回退层 |
 | `31-lang-scripts.conf` | `pattern` | **已启用** | 阿拉伯、乌尔都(`DecoType`)、希伯来、格鲁吉亚、亚美尼亚、泰文(`ThonburiUI`)、印度 9 文(`SFIndia`)、藏/缅/高/老/僧语言优先规则 |
-| `40-fallback-sans.conf` | `pattern` | **已启用** | `sans-serif` 完整 macOS 26 原版回退链 |
+| `40-fallback-sans.conf` | `pattern` | **已启用** | `sans-serif` 完整 macOS 27 (`26B7131`) 原版回退链 |
 | `41-fallback-serif.conf` | `pattern` | **已启用** | `serif` 完整回退链（`.New York` → `Times` → `Songti` / `Hiragino Mincho` / `AppleMyungjo`） |
 | `42-fallback-mono.conf` | `pattern` | **已启用** | `monospace` 回退链（`Maple Mono NF CN` 领衔 → `SF Mono` → `Menlo` → CJK → `Ayuthaya` → `common` 尾部） |
 | `43-fallback-cursive-fantasy.conf` | `pattern` | **已启用** | `cursive` / `fantasy`（`LXGW WenKai` 排在 `Kaiti SC` 之前，补齐 `common` 尾部） |
-| `45-pingfang-variable.conf` | `pattern` | **已启用** | 互斥开关 A：优先使用可变版 `.PingFang UI SC/TC/HK/MO`（`PingFangUI_glyf.ttc`），并统一无点号 `PingFang UI *` 别名；排在回退链之后以便覆盖全部规则 |
+| `45-pingfang-variable.conf` | `pattern` | **已启用** | 互斥开关 A：优先使用可变版 `.PingFang UI SC/TC/HK/MO`（`PingFangUI.ttc`），并统一无点号 `PingFang UI *` 别名；排在回退链之后以便覆盖全部规则 |
 | `45-pingfang-static.conf` | `pattern` | 备用未启用 | 互斥开关 B：优先切回静态版 `PingFang SC/TC/HK/MO`（`PingFang.ttc`）；排在回退链之后确保生效 |
 | `50-emoji-apple.conf` | `pattern/font` | **已启用** | 互斥开关 A：优先 `Apple Color Emoji`（独立放行 `embeddedbitmap=true`）→ `Noto Color Emoji`，并绑定 `STIX Two Math` |
 | `50-emoji-noto.conf` | `pattern/font` | 备用未启用 | 互斥开关 B：改用 `Noto Color Emoji`（COLRv1）优先 |
@@ -28,13 +30,14 @@
 
 ## 二、迁入正式用户目录的操作步骤
 
-1. **备份旧配置与旧字体目录**（防止与原 `~/.config/fontconfig/fonts.conf` 及原 `Apple`/`Google` 目录冲突）：
+1. **备份旧配置与旧字体目录**（防止与原 `~/.config/fontconfig/fonts.conf` 及已有手动字体目录冲突）：
    ```bash
    mv ~/.config/fontconfig ~/.config/fontconfig.bak.$(date +%Y%m%d)
    mkdir -p ~/.local/share/fonts.bak
+   # 示例：按你实际存在的旧字体目录名替换
    mv ~/.local/share/fonts/{Apple,Google,MapleMono-NF-CN-unhinted} ~/.local/share/fonts.bak/ 2>/dev/null || true
    ```
-2. **部署字体集合与配置**（以下命令均从仓库根目录执行）：
+2. **部署字体集合与配置**（以下命令均从仓库根目录执行；`data/fonts/catalog` 为你在本地准备好的字体集合目录）：
    ```bash
    cp -a data/fonts/catalog ~/.local/share/fonts/macos_bundle
    cp -a configs/fontconfig ~/.config/fontconfig

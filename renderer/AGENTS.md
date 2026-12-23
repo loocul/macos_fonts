@@ -11,7 +11,7 @@
 - Usage, build, install, runtime parameters: [README.md](README.md).
 - Reverse-engineering evidence: [docs/re-findings.md](docs/re-findings.md) and [../tools/hvgl2ot/docs/re-findings.md](../tools/hvgl2ot/docs/re-findings.md).
 - Environment, external tool paths, sanitizer setup: [../docs/overview/environment.md](../docs/overview/environment.md).
-- Workspace data and reference rules: [../README.md](../README.md), [../AGENTS.md](../AGENTS.md), and [../data/fonts/manifests/README.md](../data/fonts/manifests/README.md).
+- Workspace layout, data rules, and manifests: [../AGENTS.md](../AGENTS.md) and [../data/fonts/manifests/README.md](../data/fonts/manifests/README.md).
 - Offline compiler: [../tools/hvgl2ot/](../tools/hvgl2ot/). Toolkit diagnostics: [tools/l1_probe/README.md](tools/l1_probe/README.md).
 
 Update the canonical document listed above rather than adding copies of its facts elsewhere.
@@ -21,6 +21,7 @@ Update the canonical document listed above rather than adding copies of its fact
 - **No runtime `hvgl` decoding inside `libft_macsmooth.so` / FreeType**: Runtime `hvgl` decoding remains out of scope for the `LD_PRELOAD` library. Offline `hvgl` -> OpenType (`glyf+gvar` and ISO OFF Ed. 5 `VARC`) compilation is maintained as an isolated standalone tool under [../tools/hvgl2ot/](../tools/hvgl2ot/) with zero dependency on `libft_macsmooth.so`.
 - **No system package rebuilds**: Never rebuild or overwrite Fedora's system `freetype` or `harfbuzz` packages. Everything deploys as `LD_PRELOAD` shared libraries.
 - **Do NOT fake Layer 3 inside FreeType**: Layer 3 (linear-space alpha blending and light-on-dark vs dark-on-light gamma/contrast) happens during compositor pixel blending, where FreeType has no foreground/background color. Do **not** distort FreeType coverage alpha bitmaps to fake dark-mode contrast; record compositor-side findings in [docs/re-findings.md](docs/re-findings.md).
+- **Hook scope boundary for Apple private tables & non-standard axes**: Do **not** add FreeType/HarfBuzz `LD_PRELOAD` hooks for layout/editor-layer AAT tables (`just`, `opbd`, `bsln`, `lcar`), metadata/special-purpose/legacy tables (`Zapf`, `prop`, `ltag`, `fdsc`, `fmtx`, `xref`, `clas`, `fond`, `strk`, `bgcl`/`cntr`, `cidg`, `bdat`/`bloc`/`bhed`, `FFTM`/`TSIV`/`MTfn`), or UI-driven/internal axes (`HGHT`, `SOFT`, uppercase `WDTH`). **`YAXS`** (`SFNSItalic.ttf` / `SFNSMono*.ttf`) is now implemented via generic `fvar` named-instance interpolation (`MACSMOOTH_YAXS=1`); 8-framework macOS 27 RE confirmed zero hard-coded OS driving logic for `WDTH`, `HGHT`, or `YAXS`. See [docs/re-findings.md](docs/re-findings.md) RE-10, [../docs/fonts/opentype-audit.md](../docs/fonts/opentype-audit.md) §5, and [docs/design/layer1-typography.md](docs/design/layer1-typography.md) §3–§4.
 
 ## 3. Reverse-Engineering Workflow
 
