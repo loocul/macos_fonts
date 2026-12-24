@@ -1,5 +1,7 @@
 # l1_probe — Layer 1 diagnostic preload library
 
+**English** | [简体中文](README.zh-CN.md)
+
 `l1_probe` is a standalone diagnostic shared library built from `probe_l1.c`. It is **not** part of `libft_macsmooth.so`, is not linked into it, and is not installed. It is injected into a target process with `LD_PRELOAD` to observe the FreeType and HarfBuzz calls that applications actually make.
 
 The library intercepts and forwards the original calls. It only logs when `MACSMOOTH_PROBE_L1=1` is set, so it does not change rendering behavior intentionally.

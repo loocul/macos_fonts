@@ -1,5 +1,7 @@
 # `hvgl2ot` — Offline `hvgl` → OpenType Compiler
 
+**English** | [简体中文](README.zh-CN.md)
+
 Standalone offline compiler that converts Apple's private Hierarchical Variable Glyphs (`hvgl` / `hvpm`, as used by original macOS 27 `PingFangUI.ttc`) into standard OpenType **`glyf` + `gvar`** or ISO OFF Ed. 5 **`VARC`** fonts.
 
 > **Isolation boundary**: `hvgl2ot` is completely independent of `renderer/` (`libft_macsmooth.so`) with zero build or runtime dependency. See [../../renderer/docs/spec.md](../../renderer/docs/spec.md) §1.

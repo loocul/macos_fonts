@@ -1,16 +1,18 @@
-# macOS 字体渲染四层模型与 Linux 移植边界
+# macOS Four-Layer Font Rendering Model and Linux Porting Boundaries
 
-> 范围：macOS 27 字体渲染管线的四层拆解，以及用 `LD_PRELOAD` 在 Linux 上补齐各层时的可行性与边界。
+**English** | [简体中文](four-layer-model.zh-CN.md)
 
-## macOS 渲染管线 4 层拆解与 `LD_PRELOAD` 移植可行性
+> Scope: Four-layer breakdown of the macOS 27 font rendering pipeline, and the feasibility and boundaries of filling each layer on Linux with `LD_PRELOAD`.
 
-若要突破 FreeType「**`hintnone` 下无法使用 stem darkening**」的限制并逼近现代 macOS Retina（关闭网格对齐 + 亚像素轮廓微膨胀 + 光学字号/字距追踪），无需重编系统 `freetype` / `harfbuzz` RPM 包，架构拆解如下：
+## Four-Layer Breakdown of the macOS Rendering Pipeline and `LD_PRELOAD` Porting Feasibility
 
-| 渲染层级 | macOS 核心机制 | Linux 移植可行性与途径 | 关键注意事项 |
+To work around FreeType's limitation that **stem darkening cannot be used under `hintnone`** and approximate modern macOS Retina rendering (grid fitting disabled + slight subpixel outline dilation + optical sizing/tracking) without rebuilding system `freetype` / `harfbuzz` RPM packages, the architecture breaks down as follows:
+
+| Rendering Layer | Core macOS Mechanism | Linux Porting Feasibility and Approach | Key Considerations |
 |---|---|---|---|
-| **Layer 1：度量、变体轴与追踪** | `CoreText` / `libFontParser` 按**逻辑 `pt`** 自动绑定 `opsz`，归一化 `GRAD`，并在 `fvar` 命名实例中内建 `YAXS`；HarfBuzz 15 已原生支持 `trak`/`kerx`/`ankr`/`morx` | **已完成**：`libft_macsmooth.so` 自动绑定 `'opsz'`、归一化 `'GRAD'`、通用 `fvar` 命名实例 `'YAXS'` 插值（补齐 Pango/GTK4）与合成粗体守护；刻意未构建 `libhb_mactrak.so`。见 [Layer 1 设计](../../renderer/docs/design/layer1-typography.md) | **189.4 PPI 铁律**：`opsz` 与 `trak` 必须传**逻辑磅值 `pt`**，绝不能传物理像素 `px` |
-| **Layer 2：轮廓微膨胀与光栅化** | `CoreGraphics`（原 `libRIP` 已并入）在无 Hinting 下按字号做轻量亚像素轮廓膨胀与 FIR 滤波 | **已完成**：`libft_macsmooth.so` 拦截 `FT_Load_Glyph` / `FT_Load_Char` / `FT_Render_Glyph` 等，采用单调极值拆分 `cg` 轮廓膨胀器（回退 `FT_Outline_EmboldenXY`）、4×4 `_mKernel`+`_vKernel` FIR 滤波及 XDG Portal 主题联动。见 [Layer 2 设计](../../renderer/docs/design/layer2-smoothing.md) | 1) 双重 `_Thread_local` 防重入；2) 剥离 `FT_LOAD_RENDER` 膨胀后再渲染；3) 严禁修改 6 个水平/垂直 advance 字段；4) 跳过 Emoji/`LastResort`/PUA 图标区；5) 配合 `cff:no-stem-darkening=1` 防双重加粗 |
-| **Layer 3：线性空间 Gamma 与对比度 LUT** | CPU `CoreGraphics` 使用 `gamma = 2.0`；GPU `QuartzCore`/Metal 使用 IEC 61966-2-1 LUT 与 32 项覆盖率 LUT | **FreeType 层不可行，已出应用级预设**：FreeType 无前/背景色信息，严禁扭曲灰度蒙版；改由应用/合成器配置（Firefox / Kitty / Ghostty / GTK4）。见 [Layer 3 设计](../../renderer/docs/design/layer3-compositing.md) 与 [应用预设](../../configs/layer3/README.md) | Qt6 仅对无 `no-stem-darkening` 的 CFF 启用 gamma 混合；GTK4 SDR 文本直接走 sRGB |
-| **Layer 4：字体集与回退链** | `CoreText` 默认级联与语言分流 | **已完成**：见 [Fontconfig 配置](../../configs/fontconfig/README.md) + `data/fonts/catalog/` | `LastResort.otf` 沉底；`Apple Color Emoji` 独立放行 `embeddedbitmap=true` |
+| **Layer 1: Metrics, Variation Axes & Tracking** | `CoreText` / `libFontParser` automatically bind `opsz` by **logical `pt`**, normalize `GRAD`, and build `YAXS` into `fvar` named instances; HarfBuzz 15 natively supports `trak`/`kerx`/`ankr`/`morx` | **Done**: `libft_macsmooth.so` automatically binds `'opsz'`, normalizes `'GRAD'`, performs generic `fvar` named-instance `'YAXS'` interpolation (filling the gap for Pango/GTK4), and guards against synthetic bold; `libhb_mactrak.so` is intentionally not built. See [Layer 1 Design](../../renderer/docs/design/layer1-typography.md) | **189.4 PPI iron rule**: `opsz` and `trak` must receive **logical point size `pt`**, never physical pixels `px` |
+| **Layer 2: Outline Dilation & Rasterization** | `CoreGraphics` (into which `libRIP` has been merged) applies lightweight size-dependent subpixel outline dilation and FIR filtering without hinting | **Done**: `libft_macsmooth.so` intercepts `FT_Load_Glyph` / `FT_Load_Char` / `FT_Render_Glyph`, etc., using a monotonic extrema-splitting `cg` outline dilator (with `FT_Outline_EmboldenXY` fallback), 4×4 `_mKernel`+`_vKernel` FIR filtering, and XDG Portal theme integration. See [Layer 2 Design](../../renderer/docs/design/layer2-smoothing.md) | 1) Dual `_Thread_local` re-entrancy guards; 2) strip `FT_LOAD_RENDER` so dilation happens before rendering; 3) never modify any of the 6 horizontal/vertical advance fields; 4) skip Emoji/`LastResort`/PUA icon ranges; 5) pair with `cff:no-stem-darkening=1` to prevent double darkening |
+| **Layer 3: Linear-Space Gamma & Contrast LUT** | CPU `CoreGraphics` uses `gamma = 2.0`; GPU `QuartzCore`/Metal uses an IEC 61966-2-1 LUT and a 32-entry coverage LUT | **Infeasible at FreeType layer; app-level presets provided**: FreeType has no foreground/background color info, so grayscale masks must not be distorted; handled by application/compositor config instead (Firefox / Kitty / Ghostty / GTK4). See [Layer 3 Design](../../renderer/docs/design/layer3-compositing.md) and [App Presets](../../configs/layer3/README.md) | Qt6 enables gamma blending only for CFF fonts without `no-stem-darkening`; GTK4 SDR text goes directly through sRGB |
+| **Layer 4: Font Catalog & Fallback Chain** | `CoreText` default cascade and language routing | **Done**: see [Fontconfig Configuration](../../configs/fontconfig/README.md) + `data/fonts/catalog/` | `LastResort.otf` sits at the bottom; `Apple Color Emoji` is individually permitted with `embeddedbitmap=true` |
 
-> **`LD_PRELOAD` 天然边界**：对系统动态链接 `libfreetype.so.6` 的应用生效（Qt6/KDE、GTK3/GTK4、Fedora Firefox、Ghostty/Kitty/Alacritty），但无法介入自带静态 FreeType 的官方 Google Chrome、部分闭源 Electron 以及默认隔离宿主的 Flatpak 沙箱。
+> **Inherent `LD_PRELOAD` boundary**: Effective for applications dynamically linked against system `libfreetype.so.6` (Qt6/KDE, GTK3/GTK4, Fedora Firefox, Ghostty/Kitty/Alacritty), but cannot intercept official Google Chrome (which bundles static FreeType), some closed-source Electron apps, or Flatpak sandboxes that isolate the host by default.

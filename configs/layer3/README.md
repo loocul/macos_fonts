@@ -1,5 +1,7 @@
 # Layer 3 Application Presets (`configs/layer3/`)
 
+**English** | [简体中文](README.zh-CN.md)
+
 > Modular, non-invasive application presets for **Layer 3** (gamma-aware alpha compositing and hint-free metric control) paired with `libft_macsmooth.so` (Layers 1–2) and [Fontconfig](../fontconfig/README.md) (Layer 4). For reverse-engineering evidence and design rationale, see [Layer 3 design](../../renderer/docs/design/layer3-compositing.md) and [renderer re-findings](../../renderer/docs/re-findings.md).
 
 ## Preset Files

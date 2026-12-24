@@ -1,28 +1,30 @@
-# macOS 27 可选字体下载（com_apple_MobileAsset_Font8）
+# macOS 27 Optional Font Downloads (com_apple_MobileAsset_Font8)
 
-> 范围：解析 Apple MobileAsset 字体目录、批量下载并校验 177 个字体资产包，用它们替换 `Subsets/` 中的预览桩。
+**English** | [简体中文](mobileasset-font8.zh-CN.md)
 
-## 1. 为什么必须拉取可选字体？
+> Scope: Parsing Apple's MobileAsset font catalog, batch-downloading and verifying 177 font asset packages, and using them to replace the preview stubs in `Subsets/`.
 
-`macos-system/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Fonts/Subsets/` 中的 **176 个文件全是预览桩（Stub）**，例如华文楷体 `Kaiti.ttc`（含 `STKaitiSC`/`STKaitiTC`）、`Yuanti.ttc`、`Lantinghei.ttc`、`Brill`、`NovemberIndia.otf`、`OctoberIndia.otf` 等，每个文件仅含 **9–166 个字形**、体积不超过 207 KB，装到 Linux 上会导致匹配命中却满屏豆腐块（`□`）。
+## 1. Why Must Optional Fonts Be Fetched?
 
-## 2. 官方 MobileAsset 目录接口与结构
+All **176 files** under `macos-system/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Fonts/Subsets/` are **preview stubs**, including `Kaiti.ttc` (`STKaitiSC`/`STKaitiTC`), `Yuanti.ttc`, `Lantinghei.ttc`, `Brill`, `NovemberIndia.otf`, `OctoberIndia.otf`, etc. Each file contains only **9–166 glyphs** and is no larger than 207 KB; installing them on Linux causes font matching to succeed while rendering screens full of tofu boxes (`□`).
 
-苹果字体下载目录通过公开无需鉴权的 plist XML 发布：
-- **macOS 27 / Font8 最新目录（已实测，共 363 条资产）**：
+## 2. Official MobileAsset Catalog Endpoint and Structure
+
+Apple publishes font download catalogs as public, unauthenticated plist XML files:
+- **Latest macOS 27 / Font8 catalog (verified, 363 assets total)**:
   `https://mesu.apple.com/assets/com_apple_MobileAsset_Font8/com_apple_MobileAsset_Font8.xml`
-- **旧版 Font7 备用目录**：
+- **Legacy Font7 fallback catalog**:
   `https://mesu.apple.com/assets/com_apple_MobileAsset_Font7/com_apple_MobileAsset_Font7.xml`
 
-每条 Asset 字典关键字段：
-- `__BaseURL` + `__RelativePath` → 拼接即为 `updates.cdn-apple.com` 直链 `.zip`（例：`https://updates.cdn-apple.com/2025/mobileassets/072-04650/.../com_apple_MobileAsset_Font8/<hash>.zip`）
-- `_Measurement` + `_MeasurementAlgorithm`：官方 **SHA-1** 摘要字节（可用于下载后严格校验）
-- `_DownloadSize` / `_UnarchivedSize`：zip 与解压后体积
-- `FontInfo4`（列表）：包含 `PostScriptFontName`、`FontFamilyName`、`LocalizedFamilyNames`、`PlatformDelivery`
+Key fields in each Asset dictionary:
+- `__BaseURL` + `__RelativePath` → concatenates into a direct `updates.cdn-apple.com` `.zip` URL (e.g. `https://updates.cdn-apple.com/2025/mobileassets/072-04650/.../com_apple_MobileAsset_Font8/<hash>.zip`)
+- `_Measurement` + `_MeasurementAlgorithm`: official **SHA-1** digest bytes (for strict post-download verification)
+- `_DownloadSize` / `_UnarchivedSize`: zip and extracted sizes
+- `FontInfo4` (list): contains `PostScriptFontName`, `FontFamilyName`, `LocalizedFamilyNames`, and `PlatformDelivery`
 
-## 3. 单字体检索与批量拉取方案
+## 3. Single-Font Lookup and Batch Fetching
 
-**单字体查询（例：查找 `STKaitiSC` / `Kaiti.ttc`）：**
+**Single-font query (e.g. finding `STKaitiSC` / `Kaiti.ttc`):**
 
 ```python
 import plistlib, urllib.request
@@ -37,14 +39,14 @@ for a in catalog.get("Assets", []):
             print(info.get("PostScriptFontName"), a["__BaseURL"] + a["__RelativePath"])
 ```
 
-**全量批量补齐（176 个 Subsets → 177 个官方字体包）：**
-1. 解析 `Subsets/*.ttf|*.otf|*.ttc` 全部 face 的 PostScript 名 / Family 名，并与 `com_apple_MobileAsset_Font8.xml` 的 `FontInfo4` 精确匹配，导出 177 个独立资产包清单（总下载约 **749 MB**，解压后约 **1.2 GB**）。
-2. 使用并发线程下载至临时目录，逐包校验官方 **SHA-1**，仅提取 zip 内的 `AssetData/*.{ttf,otf,ttc}`；完成 SHA-256 审计后再并入 `data/fonts/catalog/`，不要长期保留第二份完整副本。
-3. **验证结果**：177 个文件全部 **0 `hvgl`**、**0 `fc-query` 加载报错**，与 `catalog/` 同名文件 SHA-256 校验 100% 一致。该临时下载批次已在 2026-12-17 完成核对后删除；审计记录保留在 [数据清单说明](../../data/fonts/manifests/README.md)。
+**Full batch backfill (176 Subsets → 177 official font packages):**
+1. Parse the PostScript / Family names of every face in `Subsets/*.ttf|*.otf|*.ttc`, match them against `FontInfo4` in `com_apple_MobileAsset_Font8.xml`, and export a list of 177 distinct asset packages (~**749 MB** total download, ~**1.2 GB** extracted).
+2. Download concurrently into a temporary directory, verify each package against the official **SHA-1**, and extract only `AssetData/*.{ttf,otf,ttc}` from each zip; complete the SHA-256 audit before merging into `data/fonts/catalog/`, without keeping a second full copy long-term.
+3. **Verification result**: all 177 files had **0 `hvgl`** and **0 `fc-query` load errors**, and matched identically sized/named files in `catalog/` 100% by SHA-256. That temporary download batch was deleted after verification on 2026-12-17; the audit record is preserved in [Data Manifest Documentation](../../data/fonts/manifests/README.md).
 
-### 可直接运行的批量检索/下载脚本（`fetch_mobileasset_fonts.py`）
+### Ready-to-Run Batch Query/Download Script (`fetch_mobileasset_fonts.py`)
 
-仅依赖 Python 标准库与系统 `fc-query`（无需 `fontTools`）：
+Uses only the Python standard library and system `fc-query` (no `fontTools` required):
 
 ```python
 import argparse, concurrent.futures, hashlib, os, plistlib, shutil, subprocess, urllib.request, zipfile
@@ -186,7 +188,7 @@ if __name__ == "__main__":
     main()
 ```
 
-常用命令示例：
+Common command examples:
 
 ```bash
 # 1. 按关键词检索（不下载）

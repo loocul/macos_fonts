@@ -1,18 +1,20 @@
-# macOS 27 rootfs / OTA 提取（ipsw + LZRaven + pbzm/YAA1）
+# macOS 27 rootfs / OTA Extraction (ipsw + LZRaven + pbzm/YAA1)
 
-> 范围：从 macOS 27 OTA 的 `payloadv2` 中提取并流式解包 `pbzm`/`YAA1`，得到按原始目录布局的 rootfs 和系统字体。适用版本：macOS 27（`26B7131`）。
+**English** | [简体中文](rootfs-ota.zh-CN.md)
 
-## 1. 格式演变与核心依赖
+> Scope: Extracting and stream-unpacking `pbzm`/`YAA1` from macOS 27 OTA `payloadv2` to recover the rootfs and system fonts in their original directory layout. Applies to: macOS 27 (`26B7131`).
 
-传统 `ipsw`（Linux）无法直接解压 macOS 27 `payloadv2` 内层的 `LZRaven` 与 `YAA1` 数据流。完整工具链为：**`ipsw` 抽外层分块 → `liblzraven` 解压 `pbzm` 块 → Python 流式解析 `YAA1` 直接落盘**（避免生成几十 GB 的中间 `.yaa` 文件）。
+## 1. Format Evolution and Core Dependencies
 
-Fedora 依赖安装（`fish` / `bash` 通用）：
+Standard `ipsw` on Linux cannot directly decompress the inner `LZRaven` and `YAA1` streams inside macOS 27 `payloadv2`. The complete toolchain is: **`ipsw` extracts outer chunks → `liblzraven` decompresses `pbzm` blocks → Python stream-parses `YAA1` directly to disk** (avoiding tens of GB of intermediate `.yaa` files).
+
+Fedora dependency installation (works in both `fish` and `bash`):
 
 ```bash
 sudo dnf install -y git gcc make cmake xz-devel python3
 ```
 
-`ipsw` 不在 Fedora 默认仓库中，需从官方 Release 下载二进制或用 Go 编译安装：
+`ipsw` is not in Fedora's default repositories; download a binary from the official releases or build it with Go:
 
 ```bash
 # 方式 A：从 GitHub Releases 下载对应架构的 Linux 压缩包并放到 PATH 中
@@ -22,7 +24,7 @@ sudo dnf install -y git gcc make cmake xz-devel python3
 go install github.com/blacktop/ipsw/cmd/ipsw@latest
 ```
 
-## 2. 下载、检视 OTA 与提取 `payloadv2` 分块
+## 2. Downloading, Inspecting the OTA, and Extracting `payloadv2` Chunks
 
 ```bash
 # 1. 查询并下载完整 macOS OTA 资产包（约 15 GB，无后缀哈希文件名）
@@ -41,9 +43,9 @@ ipsw ota extract ~/下载/macos_asset/<资产文件名> \
   --output ~/下载/macos_payloads
 ```
 
-> **常见坑 #1（输出路径多一层构建号目录）**：`ipsw ota extract` 默认会在输出目录下自动创建构建号子目录（如 `26B7131__MacOS/AssetData/payloadv2/`），不会直接平铺在 `--output` 根目录。
+> **Common pitfall #1 (extra build-number subdirectory in output path)**: By default, `ipsw ota extract` creates a build-number subdirectory under `--output` (such as `26B7131__MacOS/AssetData/payloadv2/`) instead of extracting directly into the `--output` root.
 
-## 3. 编译 `LZRaven` 解码器 (`anat0m1a/liblzraven`)
+## 3. Building the `LZRaven` Decoder (`anat0m1a/liblzraven`)
 
 ```bash
 mkdir -p ~/项目 && cd ~/项目
@@ -52,47 +54,47 @@ cd liblzraven
 make -j$(nproc)
 ```
 
-> **常见坑 #2（无 `CMakeLists.txt`）**：`liblzraven` 使用根目录 `Makefile`，不要新建 `build/` 跑 `cmake`，直接在根目录执行 `make`。
-> **常见坑 #3（新版 GCC 触发 `-Werror=format-truncation`）**：`tests/c/test_decode.c` 的 `snprintf` 警告可能触发 `-Werror` 中断。此时 `build/liblzraven.a` 与核心解码器 **`build/lzraven_dec` 通常已生成**，直接验证 `./build/lzraven_dec` 即可；如需完整编完测试，追加 `CFLAGS`：
+> **Common pitfall #2 (no `CMakeLists.txt`)**: `liblzraven` uses a root-level `Makefile`. Do not create `build/` and run `cmake`; run `make` directly in the repository root.
+> **Common pitfall #3 (newer GCC triggers `-Werror=format-truncation`)**: An `snprintf` warning in `tests/c/test_decode.c` can trip `-Werror` and abort the build. At that point `build/liblzraven.a` and the core decoder **`build/lzraven_dec` are usually already built**—verify `./build/lzraven_dec` directly. To finish building the tests as well, override `CFLAGS`:
 > ```bash
 > make -j$(nproc) CFLAGS="-std=c11 -O2 -Wall -Wextra -Wno-format-truncation -Iinclude -Isrc"
 > ```
 
-## 4. `pbzm` 容器与 `YAA1` 归档格式解析
+## 4. `pbzm` Container and `YAA1` Archive Format Breakdown
 
-### `pbzm` 块格式（大端序 Big-Endian）
+### `pbzm` Block Format (Big-Endian)
 
-| 偏移 | 长度 | 字段名 | 说明 |
+| Offset | Length | Field | Description |
 |---:|---:|---|---|
-| `0x00` | 4 B | `magic` | 固定 `b"pbzm"` |
-| `0x04` | 8 B | `flags` | 标称解压块大小（OTA payload 常见 `0x800000` = 8 MB；Cryptex patch 常见 `0x100000` = 1 MB） |
-| `0x0C` 起循环 | 8 B | `unc_size` | `>Q`，解压后字节数 |
-| 紧随 | 8 B | `comp_size` | `>Q`，存储字节数 |
-| 紧随 | `comp_size` | `payload` | 若 `comp_size == unc_size`，为未压缩原始块；否则为 LZRaven 压缩流，需调用 `lzraven_dec --cap <unc_size>` |
+| `0x00` | 4 B | `magic` | Fixed `b"pbzm"` |
+| `0x04` | 8 B | `flags` | Nominal decompressed block size (commonly `0x800000` = 8 MB for OTA payloads; `0x100000` = 1 MB for Cryptex patches) |
+| From `0x0C` (loop) | 8 B | `unc_size` | `>Q`, decompressed byte length |
+| Following | 8 B | `comp_size` | `>Q`, stored byte length |
+| Following | `comp_size` | `payload` | If `comp_size == unc_size`, an uncompressed raw block; otherwise an LZRaven-compressed stream decoded via `lzraven_dec --cap <unc_size>` |
 
-### `YAA1` 流记录格式（小端序 Little-Endian）
+### `YAA1` Stream Record Format (Little-Endian)
 
-> **常见坑 #4（`libNeoAppleArchive` 无可用 CLI）**：开源 `0xilis/libNeoAppleArchive` 在 Linux 上默认只编出静态库 `libNeoAppleArchive.a`，`build/usr/bin/` 为空，因此用 Python 流式状态机直接解析 `YAA1` 性价比最高。
+> **Common pitfall #4 (no usable CLI in `libNeoAppleArchive`)**: On Linux, open-source `0xilis/libNeoAppleArchive` builds only the static library `libNeoAppleArchive.a` by default, leaving `build/usr/bin/` empty. A streaming Python state machine parsing `YAA1` directly is the most practical approach.
 
-每条记录头格式：4 字节魔数 `b"YAA1"` + 2 字节 `<H` 总头长 `hdr_size`，随后 `(hdr_size - 6)` 字节由多个 `3B key + 1B ftype` 字段组成：
+Each record header consists of the 4-byte magic `b"YAA1"` + a 2-byte `<H` total header length `hdr_size`, followed by `(hdr_size - 6)` bytes containing `3B key + 1B ftype` fields:
 
-| `ftype` | 负载长度 | 含义 | 常见 Key |
+| `ftype` | Payload Length | Meaning | Common Keys |
 |---|---|---|---|
-| `*` | 0 B | 空占位标记 | — |
-| `F` | 0 B | 无负载布尔 Flag | — |
-| `1` / `2` / `4` / `8` | 1 / 2 / 4 / 8 B | 无符号小端整数 | `TYP`（`D` 目录 / `F` 文件 / `L` 软链）、`MOD`、`UID`、`GID` |
-| `P` | `2B len` + `len B` | UTF-8 路径/字符串 | `PAT`（相对路径）、`LNK`（软链目标） |
-| `A` / `B` / `C` | 2 / 4 / 8 B | 紧跟在记录头后的二进制 Blob 长度 | `DAT`（文件内容数据块） |
-| `S` | 8 B | `u64`（如符号/特殊数值） | — |
-| `T` | **12 B** | `u64` 秒 + `u32` 纳秒时间戳 | `MTM` / `CTM`（修改时间） |
-| `H` | 32 B | SHA-256 哈希摘要 | — |
+| `*` | 0 B | Empty placeholder marker | — |
+| `F` | 0 B | Valueless boolean flag | — |
+| `1` / `2` / `4` / `8` | 1 / 2 / 4 / 8 B | Unsigned little-endian integer | `TYP` (`D` directory / `F` file / `L` symlink), `MOD`, `UID`, `GID` |
+| `P` | `2B len` + `len B` | UTF-8 path/string | `PAT` (relative path), `LNK` (symlink target) |
+| `A` / `B` / `C` | 2 / 4 / 8 B | Length of a binary blob immediately following the header | `DAT` (file content data block) |
+| `S` | 8 B | `u64` (e.g., symbolic/special numeric value) | — |
+| `T` | **12 B** | `u64` seconds + `u32` nanoseconds timestamp | `MTM` / `CTM` (modification time) |
+| `H` | 32 B | SHA-256 hash digest | — |
 
-## 5. 流式解包完整脚本与系统字体提取
+## 5. Full Streaming Unpack Script and System Font Extraction
 
-> **常见坑 #5（`fish` shell 语法）**：`fish` 不支持 `cat << 'EOF'` heredoc，多行脚本需通过 `bash -c "cat << 'EOF' > ..."` 或独立 `.py` 文件写入。
-> **常见坑 #6（Python 语法校验）**：检查脚本语法应使用 `python3 -m py_compile /tmp/unpack_macos.py`，不是 `-n`。
+> **Common pitfall #5 (`fish` shell syntax)**: `fish` does not support `cat << 'EOF'` heredocs. Write multiline scripts via `bash -c "cat << 'EOF' > ..."` or as a standalone `.py` file.
+> **Common pitfall #6 (Python syntax check)**: Check script syntax with `python3 -m py_compile /tmp/unpack_macos.py`, not `-n`.
 
-`unpack_macos.py` 核心逻辑（支持命令行参数指定解码器、payload 目录和输出根目录）：
+Core logic of `unpack_macos.py` (accepts CLI arguments for the decoder, payload directory, and output root):
 
 ```python
 import argparse, glob, os, struct, subprocess, tempfile
@@ -245,7 +247,7 @@ while True:
 tmpdir.cleanup()
 ```
 
-运行示例：
+Example invocation:
 
 ```bash
 python3 unpack_macos.py \
@@ -254,7 +256,7 @@ python3 unpack_macos.py \
   --out-root <out_root>
 ```
 
-从还原后的 `<out_root>` 按原路径结构复制全部系统字体文件：
+Copy all system font files from the extracted `<out_root>` while preserving their original path hierarchy:
 
 ```bash
 mkdir -p <fonts_out>
@@ -263,11 +265,11 @@ find . -type f \( -iname "*.ttf" -o -iname "*.otf" -o -iname "*.ttc" \) \
   -exec cp --parents -a {} <fonts_out>/ \;
 ```
 
-> **常见坑 #7（未先 `cd` 就执行 `find .`）**：若在 `~` 误跑 `find . -exec cp --parents`，会把宿主 `~/.local` 等字体一起扫入目标目录甚至引起自递归复制，必须先 `cd` 进解包根目录。
+> **Common pitfall #7 (running `find .` before `cd`)**: Accidentally running `find . -exec cp --parents` from `~` will sweep in host fonts such as `~/.local` and can even cause self-recursive copying. Always `cd` into the unpacked root first.
 
-### 5.1 转换 `hvgl` 可变字体（`PingFangUI.ttc`）
+### 5.1 Converting `hvgl` Variable Fonts (`PingFangUI.ttc`)
 
-原版 `PingFangUI.ttc` 使用 Apple 私有 `hvgl`/`hvpm` 表，Linux 下无法直接加载。使用仓库自带的 `tools/hvgl2ot` 离线转换：
+The original `PingFangUI.ttc` uses Apple-private `hvgl`/`hvpm` tables and cannot be loaded directly on Linux. Convert it offline with the bundled `tools/hvgl2ot` tool:
 
 ```bash
 # 构建 hvgl2ot（首次）
@@ -280,4 +282,4 @@ tools/hvgl2ot/build/hvgl2ot --format glyf --verify \
   -o <fonts_out>/PingFangUI_glyf.ttc
 ```
 
-> **为什么推荐 `--format glyf`**：同时兼容 Linux 下的 Chromium/Skia、Firefox/Gecko 与 FreeType，且编译器会自动为原版仅含 `(0, 4)` 的 `cmap` 子表补充 Windows `(3, 10)` 编码记录（避免 Firefox 误判为空字符集）。若需实验性 `VARC` 输出，将 `--format glyf` 换为 `--format varc`。
+> **Why `--format glyf` is recommended**: It works across Chromium/Skia, Firefox/Gecko, and FreeType on Linux, and the compiler automatically adds a Windows `(3, 10)` encoding record to `cmap` subtables that originally only had `(0, 4)` (preventing Firefox from treating the font as having an empty character set). For experimental `VARC` output, replace `--format glyf` with `--format varc`.

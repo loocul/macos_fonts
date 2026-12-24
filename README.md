@@ -1,38 +1,40 @@
 # macos_fonts
 
-在 Linux HiDPI 桌面复现 macOS 27（`26B7131`，`arm64e`）字体渲染体验的代码、配置、离线工具与技术文档，围绕 [四层模型](docs/rendering/four-layer-model.md) 组织：
+**English** | [简体中文](README.zh-CN.md)
 
-- **Layer 1 & 2（[`renderer/`](renderer/README.md) → `libft_macsmooth.so`）**：非侵入式 `LD_PRELOAD` 动态库，无需重编系统 `freetype` 或 `harfbuzz`。实现 CoreGraphics / libRIP 风格的无 Hint 轮廓膨胀与水平/垂直 FIR 滤波、可变字体 `opsz` 光学字号绑定、`GRAD` 微调、针对 Pango/GTK4 的 `YAXS` 命名实例插值、合成粗体拦截，以及基于 XDG Desktop Portal 的深色模式/高对比度联动。
-- **Layer 3（[`configs/layer3/`](configs/layer3/README.md)）**：Firefox、Kitty、Ghostty 与 GTK4 的非侵入式应用级预设，负责线性/Gamma 感知的 Alpha 合成与分数度量配置。
-- **Layer 4（[`configs/fontconfig/`](configs/fontconfig/README.md)）**：面向 189.4 PPI HiDPI 的模块化 Fontconfig 配置，移植 macOS 27 CoreText 回退链（`sans-serif`、`serif`、`monospace`、中日韩及全球文字、Emoji 互斥开关与 `LastResort` 隔离）。
-- **离线工具（[`tools/hvgl2ot/`](tools/hvgl2ot/README.md)）**：独立离线编译器，将 Apple 私有 `hvgl` / `hvpm` 字形（如原版 macOS 27 `PingFangUI.ttc`）转换为标准 OpenType `glyf` + `gvar` 或 ISO OFF Ed. 5 `VARC` 字体。
+Code, configurations, offline tools, and technical documentation for reproducing the macOS 27 (`26B7131`, `arm64e`) font rendering experience on a Linux HiDPI desktop, organized around the [Four-Layer Model](docs/rendering/four-layer-model.md):
 
-> **仓库不含字体文件**：本仓库仅提供源码、配置、离线工具、文本清单/回退字典与技术文档，**不包含**任何 Apple 或第三方字体二进制、macOS rootfs 或 `dyld_shared_cache`。你可以直接编译使用 `libft_macsmooth.so`、应用 Layer 3 预设及编译 `hvgl2ot`；如需复现完整 macOS 字体集或运行真字体测试，请参见下方的「可选：自备 macOS 本地资产」。
+- **Layer 1 & 2 ([`renderer/`](renderer/README.md) → `libft_macsmooth.so`)**: Non-invasive `LD_PRELOAD` shared library requiring no rebuild of system `freetype` or `harfbuzz`. Implements CoreGraphics / libRIP-style hintless outline dilation and horizontal/vertical FIR filtering, variable-font `opsz` optical sizing, `GRAD` adjustments, `YAXS` named-instance interpolation for Pango/GTK4, synthetic-bold interception, and XDG Desktop Portal dark-mode / high-contrast synchronization.
+- **Layer 3 ([`configs/layer3/`](configs/layer3/README.md))**: Non-invasive application-level presets for Firefox, Kitty, Ghostty, and GTK4 handling linear/gamma-aware alpha compositing and fractional metrics.
+- **Layer 4 ([`configs/fontconfig/`](configs/fontconfig/README.md))**: Modular Fontconfig configuration targeting 189.4 PPI HiDPI, porting the macOS 27 CoreText fallback chain (`sans-serif`, `serif`, `monospace`, CJK and global scripts, mutually exclusive emoji toggles, and `LastResort` isolation).
+- **Offline tool ([`tools/hvgl2ot/`](tools/hvgl2ot/README.md))**: Standalone offline compiler converting Apple private `hvgl` / `hvpm` glyphs (such as stock macOS 27 `PingFangUI.ttc`) into standard OpenType `glyf` + `gvar` or ISO OFF Ed. 5 `VARC` fonts.
 
-## 仓库结构
+> **No font binaries included**: This repository ships only source code, configurations, offline tools, text manifests/fallback dictionaries, and technical documentation. It does **not** include any Apple or third-party font binaries, macOS rootfs, or `dyld_shared_cache`. You can build and use `libft_macsmooth.so`, apply Layer 3 presets, and build `hvgl2ot` directly; to reproduce the full macOS font set or run real-font tests, see "Optional: Bring Your Own macOS Local Assets" below.
 
-以下仅列出仓库中实际跟踪的目录：
+## Repository Structure
+
+Only Git-tracked directories are listed below:
 
 ```text
 macos_fonts/
-├── renderer/                           # libft_macsmooth.so 源码、测试、l1_probe 与设计文档
+├── renderer/                           # libft_macsmooth.so source, tests, l1_probe, and design docs
 ├── configs/
-│   ├── fontconfig/                     # 模块化 Fontconfig 配置（Layer 4）
-│   └── layer3/                         # 应用级 Layer 3 合成预设
+│   ├── fontconfig/                     # Modular Fontconfig configuration (Layer 4)
+│   └── layer3/                         # Application-level Layer 3 compositing presets
 ├── tools/
-│   └── hvgl2ot/                        # 独立离线 hvgl -> OpenType 编译器
-├── docs/                               # 跨项目知识库：环境、提取、字体审计、四层模型与实测
+│   └── hvgl2ot/                        # Standalone offline hvgl -> OpenType compiler
+├── docs/                               # Cross-project knowledge base: environment, extraction, audits, model, benchmarks
 └── data/
-    ├── coretext/                       # CoreText 回退字典 JSON
+    ├── coretext/                       # CoreText fallback dictionary JSON
     └── fonts/
-        └── manifests/                  # 字体 SHA-256 清单、归档审计与迁移映射
+        └── manifests/                  # Font SHA-256 manifests, archive audits, and migration map
 ```
 
-## 快速开始
+## Quick Start
 
-以下构建命令默认在仓库根目录执行（Fedora 依赖：`meson gcc pkg-config freetype-devel`；如需同时构建 `l1_probe` 诊断库或启用 `hvgl2ot --verify`，另装 `harfbuzz-devel`）。
+The build commands below run from the repository root (Fedora dependencies: `meson gcc pkg-config freetype-devel`; install `harfbuzz-devel` as well if building the `l1_probe` diagnostic library or enabling `hvgl2ot --verify`).
 
-### 1. 编译并安装 `libft_macsmooth.so`
+### 1. Build and install `libft_macsmooth.so`
 
 ```bash
 meson setup renderer/build renderer --prefix=/usr/local --libdir=lib64
@@ -40,71 +42,71 @@ meson compile -C renderer/build
 sudo meson install -C renderer/build
 ```
 
-对单个动态链接应用试运行，并随时用 `MACSMOOTH_ENABLE=0` 做 A/B 对比：
+Test on a single dynamically linked application, and toggle `MACSMOOTH_ENABLE=0` anytime for A/B comparison:
 
 ```bash
 LD_PRELOAD=/usr/local/lib64/libft_macsmooth.so <app>
 MACSMOOTH_ENABLE=0 LD_PRELOAD=/usr/local/lib64/libft_macsmooth.so <app>
 ```
 
-完整的 `MACSMOOTH_*` 运行参数、Niri/Wayland 环境变量与 `LD_PRELOAD` 适用边界见 [renderer/README.md](renderer/README.md)。
+For the full list of `MACSMOOTH_*` runtime parameters, Niri/Wayland environment variables, and `LD_PRELOAD` boundaries, see [renderer/README.md](renderer/README.md).
 
-### 2. 应用 Layer 3 与 Layer 4 配置
+### 2. Apply Layer 3 and Layer 4 configurations
 
-- **Layer 3 应用预设**：可直接按 [configs/layer3/README.md](configs/layer3/README.md) 合并到 Firefox、Kitty、Ghostty 或 GTK4 配置中。
-- **Layer 4 Fontconfig**：需要先在本地自备字体目录，再按 [configs/fontconfig/README.md](configs/fontconfig/README.md) 部署与启用模块。
+- **Layer 3 application presets**: Follow [configs/layer3/README.md](configs/layer3/README.md) to merge into Firefox, Kitty, Ghostty, or GTK4 configs.
+- **Layer 4 Fontconfig**: Prepare a local font directory first, then follow [configs/fontconfig/README.md](configs/fontconfig/README.md) to deploy and enable the modules.
 
-### 3. 编译离线编译器 `hvgl2ot`（可选）
+### 3. Build the offline compiler `hvgl2ot` (optional)
 
 ```bash
 meson setup tools/hvgl2ot/build tools/hvgl2ot
 meson compile -C tools/hvgl2ot/build
 ```
 
-CLI 用法与 `glyf` / `VARC` 后端差异见 [tools/hvgl2ot/README.md](tools/hvgl2ot/README.md)。
+See [tools/hvgl2ot/README.md](tools/hvgl2ot/README.md) for CLI usage and differences between the `glyf` and `VARC` backends.
 
-### 4. 运行测试
+### 4. Run tests
 
-刚克隆仓库、**不依赖任何本地 macOS 字体**时，可直接运行纯单元测试：
+On a fresh clone **without any local macOS fonts**, you can run the standalone unit tests directly:
 
 ```bash
 meson test -C renderer/build unit_standalone --print-errorlogs
 meson test -C tools/hvgl2ot/build synthetic --print-errorlogs
 ```
 
-运行包含真字体渲染与解析的完整测试套件前，需将 macOS rootfs 放在 `data/macos-rootfs/`，或在 `meson setup` / `meson configure` 时通过 `-Dfont_root=/path/to/macos-rootfs` 指定路径：
+Before running the full test suites (which render and parse real fonts), place the macOS rootfs at `data/macos-rootfs/` or pass `-Dfont_root=/path/to/macos-rootfs` during `meson setup` / `meson configure`:
 
 ```bash
 meson test -C renderer/build --print-errorlogs
 meson test -C tools/hvgl2ot/build --print-errorlogs
 ```
 
-## 可选：自备 macOS 本地资产
+## Optional: Bring Your Own macOS Local Assets
 
-仅在以下场景需要准备本地资产（这些文件不会被提交到 Git）：
+Local assets are needed only in the following cases (and are never committed to Git):
 
-- 部署完整的 macOS Fontconfig 回退链（需要 `data/fonts/catalog/` 字体集）。
-- 运行 `renderer/` 与 `tools/hvgl2ot/` 中依赖真实 macOS 字体的集成测试。
-- 对照 macOS 27 镜像复现回退表或逆向结论。
+- Deploying the full macOS Fontconfig fallback chain (requires the `data/fonts/catalog/` font set).
+- Running integration tests in `renderer/` and `tools/hvgl2ot/` that depend on real macOS fonts.
+- Reproducing fallback tables or reverse-engineering findings against a macOS 27 image.
 
-提取与校验方法见：
+Extraction and verification guides:
 
-- [rootfs / OTA 提取](docs/extraction/rootfs-ota.md)
-- [MobileAsset 完整字体下载](docs/extraction/mobileasset-font8.md)
-- [Cryptex 与 CoreText 回退链还原](docs/extraction/cryptex-coretext-fallback.md)
-- [字体数据清单与校验说明](data/fonts/manifests/README.md)
+- [rootfs / OTA Extraction](docs/extraction/rootfs-ota.md)
+- [MobileAsset Full Font Download](docs/extraction/mobileasset-font8.md)
+- [Cryptex and CoreText Fallback Reconstruction](docs/extraction/cryptex-coretext-fallback.md)
+- [Font Data Manifests and Verification](data/fonts/manifests/README.md)
 
-## 文档导航
+## Documentation Navigation
 
-- [四层模型与移植边界](docs/rendering/four-layer-model.md)：为什么这样拆分 Layer 1–4。
-- [渲染器说明](renderer/README.md)：构建、安装、`MACSMOOTH_*` 参数与工具链行为。
-- [渲染器技术规格](renderer/docs/spec.md)：范围、阶段状态、验收标准与待办。
-- 内部设计：[Layer 2 轮廓膨胀与 FIR](renderer/docs/design/layer2-smoothing.md)、[Layer 1 光学排版](renderer/docs/design/layer1-typography.md)、[Layer 3 合成边界](renderer/docs/design/layer3-compositing.md)。
-- 配置说明：[Layer 3 应用预设](configs/layer3/README.md)、[Fontconfig 配置与部署](configs/fontconfig/README.md)。
-- 离线工具：[`hvgl2ot` 说明](tools/hvgl2ot/README.md)。
-- 逆向记录：[渲染器逆向记录](renderer/docs/re-findings.md)、[HVF/HVGL 逆向记录](tools/hvgl2ot/docs/re-findings.md)。
-- [知识库总览](docs/README.md)：环境基线、OpenType 审计、HiDPI 实测与全部交叉参考文档。
+- [Four-Layer Model and Porting Boundaries](docs/rendering/four-layer-model.md): Why Layers 1–4 are split this way.
+- [Renderer Guide](renderer/README.md): Build, install, `MACSMOOTH_*` options, and toolkit behavior.
+- [Renderer Specification](renderer/docs/spec.md): Scope, phase status, acceptance criteria, and backlog.
+- Internal design: [Layer 2 Outline Dilation and FIR](renderer/docs/design/layer2-smoothing.md), [Layer 1 Optical Typography](renderer/docs/design/layer1-typography.md), [Layer 3 Compositing Boundary](renderer/docs/design/layer3-compositing.md).
+- Configuration guides: [Layer 3 Application Presets](configs/layer3/README.md), [Fontconfig Configuration and Deployment](configs/fontconfig/README.md).
+- Offline tool: [`hvgl2ot` Guide](tools/hvgl2ot/README.md).
+- Reverse-engineering notes: [Renderer RE Findings](renderer/docs/re-findings.md), [HVF/HVGL RE Findings](tools/hvgl2ot/docs/re-findings.md).
+- [Knowledge Base Overview](docs/README.md): Environment baseline, OpenType audit, HiDPI benchmarks, and all cross-references.
 
-## 许可
+## License
 
-本仓库自有的源码、构建脚本、配置与文档采用 [MIT License](LICENSE)。专有字体、macOS 系统镜像、提取产物与逆向记录的授权边界见 [NOTICE](NOTICE)。
+First-party source code, build scripts, configurations, and documentation in this repository are licensed under the [MIT License](LICENSE). Licensing boundaries for proprietary fonts, macOS system images, extracted artifacts, and reverse-engineering notes are detailed in [NOTICE](NOTICE).

@@ -1,5 +1,7 @@
 # macos-font-render-linux (`libft_macsmooth.so`)
 
+**English** | [简体中文](README.zh-CN.md)
+
 `LD_PRELOAD` port of macOS 27 (`26B7131`, `arm64e`) font rendering Layer 1 (`'opsz'` optical size, `'GRAD'`, `'YAXS'`, and synthetic-bold guarding) and Layer 2 (`CoreGraphics` / `libRIP` no-hinting outline dilation / Font Smoothing) for Fedora Linux, without rebuilding or modifying system `freetype` or `harfbuzz` packages.
 
 For scope, phase status, acceptance criteria, and open work, see [`docs/spec.md`](docs/spec.md). For implementation design, see [`docs/design/layer2-smoothing.md`](docs/design/layer2-smoothing.md), [`docs/design/layer1-typography.md`](docs/design/layer1-typography.md), and [`docs/design/layer3-compositing.md`](docs/design/layer3-compositing.md). For reverse-engineering notes, symbol addresses, toolkit probe details, and Layer 3 alpha-blending parameters, see [`docs/re-findings.md`](docs/re-findings.md).

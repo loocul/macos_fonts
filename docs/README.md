@@ -1,87 +1,89 @@
-# 知识库
+# Knowledge Base
 
-本目录保存跨项目复用的 macOS 字体与渲染知识。源码模块自己的 README、spec、设计文档和逆向记录仍放在对应项目目录；这里通过链接引用，不复制正文。
+**English** | [简体中文](README.zh-CN.md)
 
-## 按任务找文档
+This directory holds cross-project macOS font and rendering knowledge. Each source module keeps its own README, spec, design docs, and reverse-engineering notes inside its own directory; this index links to them without duplicating content.
 
-| 任务 | 先读 | 再看 |
+## Find Docs by Task
+
+| Task | Read First | Then See |
 |---|---|---|
-| 从 OTA 提取 rootfs 和系统字体 | [rootfs / OTA 提取](extraction/rootfs-ota.md) | [Cryptex 与回退链](extraction/cryptex-coretext-fallback.md) |
-| 从 Cryptex 还原 CoreText 回退表 | [Cryptex 与 CoreText 回退链还原](extraction/cryptex-coretext-fallback.md) | [回退链参考](fonts/fallback-chain.md) |
-| 下载官方完整字体替换预览桩 | [MobileAsset 字体下载](extraction/mobileasset-font8.md) | [Linux 可用性分级](fonts/linux-usability.md) |
-| 审计可变字体、私有轴、私有 SFNT 表 | [OpenType 审计](fonts/opentype-audit.md) | [Linux 可用性分级](fonts/linux-usability.md) |
-| 查字体清单与分类 | [系统字体清单](fonts/system-font-catalog.md) | [回退链参考](fonts/fallback-chain.md) |
-| 查已有回退链与占位符映射 | [回退链参考](fonts/fallback-chain.md) | — |
-| 配置或部署 Fontconfig | [Fontconfig 配置](../configs/fontconfig/README.md) | [HiDPI 实测](rendering/hidpi-benchmarks.md) |
-| 配置应用级 Layer 3 合成预设 | [Layer 3 应用预设](../configs/layer3/README.md) | [Layer 3 设计](../renderer/docs/design/layer3-compositing.md) |
-| 调整 HiDPI / FreeType 行为 | [HiDPI 实测](rendering/hidpi-benchmarks.md) | [四层模型](rendering/four-layer-model.md) |
-| 理解 macOS 字体渲染的移植边界 | [四层模型](rendering/four-layer-model.md) | [渲染器说明](../renderer/README.md) |
-| 理解与修改渲染器 | [技术规格](../renderer/docs/spec.md) | [渲染器说明](../renderer/README.md)、[Layer 2 设计](../renderer/docs/design/layer2-smoothing.md)、[Layer 1 设计](../renderer/docs/design/layer1-typography.md)、[Layer 3 设计](../renderer/docs/design/layer3-compositing.md)、[逆向记录](../renderer/docs/re-findings.md) |
-| 使用 `hvgl2ot` 或查阅 HVF 格式 | [`hvgl2ot` 说明](../tools/hvgl2ot/README.md) | [HVF/HVGL 逆向记录](../tools/hvgl2ot/docs/re-findings.md) |
-| 诊断 Layer 1 调用行为 | [`l1_probe` 说明](../renderer/tools/l1_probe/README.md) | [Layer 1 设计](../renderer/docs/design/layer1-typography.md) |
+| Extract rootfs and system fonts from an OTA | [rootfs / OTA Extraction](extraction/rootfs-ota.md) | [Cryptex and Fallback Chain](extraction/cryptex-coretext-fallback.md) |
+| Reconstruct CoreText fallback tables from Cryptex | [Cryptex and CoreText Fallback Reconstruction](extraction/cryptex-coretext-fallback.md) | [Fallback Chain Reference](fonts/fallback-chain.md) |
+| Download official full fonts to replace preview stubs | [MobileAsset Font Download](extraction/mobileasset-font8.md) | [Linux Usability Tiers](fonts/linux-usability.md) |
+| Audit variable fonts, private axes, and private SFNT tables | [OpenType Audit](fonts/opentype-audit.md) | [Linux Usability Tiers](fonts/linux-usability.md) |
+| Browse font inventory and classification | [System Font Catalog](fonts/system-font-catalog.md) | [Fallback Chain Reference](fonts/fallback-chain.md) |
+| Look up fallback chains and placeholder mappings | [Fallback Chain Reference](fonts/fallback-chain.md) | — |
+| Configure or deploy Fontconfig | [Fontconfig Configuration](../configs/fontconfig/README.md) | [HiDPI Benchmarks](rendering/hidpi-benchmarks.md) |
+| Configure app-level Layer 3 compositing presets | [Layer 3 Application Presets](../configs/layer3/README.md) | [Layer 3 Design](../renderer/docs/design/layer3-compositing.md) |
+| Tune HiDPI / FreeType behavior | [HiDPI Benchmarks](rendering/hidpi-benchmarks.md) | [Four-Layer Model](rendering/four-layer-model.md) |
+| Understand porting boundaries for macOS font rendering | [Four-Layer Model](rendering/four-layer-model.md) | [Renderer Guide](../renderer/README.md) |
+| Understand and modify the renderer | [Specification](../renderer/docs/spec.md) | [Renderer Guide](../renderer/README.md), [Layer 2 Design](../renderer/docs/design/layer2-smoothing.md), [Layer 1 Design](../renderer/docs/design/layer1-typography.md), [Layer 3 Design](../renderer/docs/design/layer3-compositing.md), [RE Findings](../renderer/docs/re-findings.md) |
+| Use `hvgl2ot` or study the HVF format | [`hvgl2ot` Guide](../tools/hvgl2ot/README.md) | [HVF/HVGL RE Findings](../tools/hvgl2ot/docs/re-findings.md) |
+| Diagnose Layer 1 call behavior | [`l1_probe` Guide](../renderer/tools/l1_probe/README.md) | [Layer 1 Design](../renderer/docs/design/layer1-typography.md) |
 
-## 模块索引
+## Module Index
 
-### overview — 基线与速查
+### overview — Baseline and Cheatsheet
 
-- [环境基线](overview/environment.md)：宿主与目标版本、运行库、构建工具、逆向工具路径。
-- [核心结论速查](overview/cheatsheet.md)：常见结论的派生摘要。
+- [Environment Baseline](overview/environment.md): Host and target versions, runtime libraries, build tools, and reverse-engineering tool paths.
+- [Core Conclusions Cheatsheet](overview/cheatsheet.md): Derived summary of common findings.
 
-### extraction — 从 macOS 资产到字体文件
+### extraction — From macOS Assets to Font Files
 
-- [rootfs / OTA 提取](extraction/rootfs-ota.md)
-- [Cryptex 与 CoreText 回退链还原](extraction/cryptex-coretext-fallback.md)
-- [MobileAsset 字体下载](extraction/mobileasset-font8.md)
+- [rootfs / OTA Extraction](extraction/rootfs-ota.md)
+- [Cryptex and CoreText Fallback Reconstruction](extraction/cryptex-coretext-fallback.md)
+- [MobileAsset Font Download](extraction/mobileasset-font8.md)
 
-### fonts — 字体盘点与 Linux 取舍
+### fonts — Font Inventory and Linux Trade-offs
 
-- [系统字体清单](fonts/system-font-catalog.md)
-- [回退链参考](fonts/fallback-chain.md)
-- [OpenType 审计](fonts/opentype-audit.md)
-- [Linux 可用性分级](fonts/linux-usability.md)
+- [System Font Catalog](fonts/system-font-catalog.md)
+- [Fallback Chain Reference](fonts/fallback-chain.md)
+- [OpenType Audit](fonts/opentype-audit.md)
+- [Linux Usability Tiers](fonts/linux-usability.md)
 
-### rendering — 渲染模型与实测
+### rendering — Rendering Model and Benchmarks
 
-- [四层模型与移植边界](rendering/four-layer-model.md)
-- [HiDPI 实测](rendering/hidpi-benchmarks.md)
+- [Four-Layer Model and Porting Boundaries](rendering/four-layer-model.md)
+- [HiDPI Benchmarks](rendering/hidpi-benchmarks.md)
 
-## 项目与数据入口
+## Project and Data Entry Points
 
-- [渲染器说明](../renderer/README.md)：构建、安装、运行参数、工具链行为。
-- [渲染器技术规格](../renderer/docs/spec.md)：范围、阶段、验收与待办。
-- [Layer 2 设计](../renderer/docs/design/layer2-smoothing.md)：Hook、轮廓膨胀、FIR 与主题同步。
-- [Layer 1 设计](../renderer/docs/design/layer1-typography.md)：`opsz`、`GRAD`、`YAXS`、`trak` 与合成粗体。
-- [Layer 3 设计](../renderer/docs/design/layer3-compositing.md)：`QuartzCore`/Metal 合成与 Linux Toolkit 集成边界。
-- [渲染器逆向记录](../renderer/docs/re-findings.md)：符号、地址、公式与实测证据。
-- [Fontconfig 配置](../configs/fontconfig/README.md)：模块职责、部署步骤与隐蔽坑点。
-- [Layer 3 应用预设](../configs/layer3/README.md)：Firefox、Kitty、Ghostty 与 GTK4 的非侵入式预设。
-- [数据清单与迁移记录](../data/fonts/manifests/README.md)：数量、SHA-256、重复审计、路径映射。
-- [`l1_probe`](../renderer/tools/l1_probe/README.md)：Layer 1 诊断预加载库。
-- [`hvgl2ot` 离线编译器说明](../tools/hvgl2ot/README.md)：构建、CLI 用法与 `glyf`/`VARC` 后端差异。
-- [HVF/HVGL 逆向记录](../tools/hvgl2ot/docs/re-findings.md)：`hvgl`/`hvpm` 格式与数学语义。
+- [Renderer Guide](../renderer/README.md): Build, install, runtime options, and toolkit behavior.
+- [Renderer Specification](../renderer/docs/spec.md): Scope, phases, acceptance criteria, and backlog.
+- [Layer 2 Design](../renderer/docs/design/layer2-smoothing.md): Hooks, outline dilation, FIR, and theme sync.
+- [Layer 1 Design](../renderer/docs/design/layer1-typography.md): `opsz`, `GRAD`, `YAXS`, `trak`, and synthetic bold.
+- [Layer 3 Design](../renderer/docs/design/layer3-compositing.md): `QuartzCore`/Metal compositing and Linux toolkit integration boundaries.
+- [Renderer RE Findings](../renderer/docs/re-findings.md): Symbols, addresses, formulas, and empirical evidence.
+- [Fontconfig Configuration](../configs/fontconfig/README.md): Module responsibilities, deployment steps, and subtle pitfalls.
+- [Layer 3 Application Presets](../configs/layer3/README.md): Non-invasive presets for Firefox, Kitty, Ghostty, and GTK4.
+- [Font Data Manifests and Migration Records](../data/fonts/manifests/README.md): Counts, SHA-256 checksums, dedup audits, and path mappings.
+- [`l1_probe`](../renderer/tools/l1_probe/README.md): Layer 1 diagnostic preload library.
+- [`hvgl2ot` Offline Compiler Guide](../tools/hvgl2ot/README.md): Build, CLI usage, and `glyf`/`VARC` backend differences.
+- [HVF/HVGL RE Findings](../tools/hvgl2ot/docs/re-findings.md): `hvgl`/`hvpm` formats and mathematical semantics.
 
-## 单一事实来源
+## Single Source of Truth
 
-| 事实类别 | 权威出处 |
+| Fact Category | Authoritative Source |
 |---|---|
-| 环境版本、外部工具路径 | [环境基线](overview/environment.md) |
-| 数据数量、哈希、去重与迁移记录 | [数据清单说明](../data/fonts/manifests/README.md) |
-| 系统字体分类与逐字体介绍 | [系统字体清单](fonts/system-font-catalog.md) |
-| CoreText 回退关系 | [回退链参考](fonts/fallback-chain.md) |
-| Fontconfig 行为与部署 | [Fontconfig 配置](../configs/fontconfig/README.md) |
-| Layer 3 应用级配置预设 | [Layer 3 应用预设](../configs/layer3/README.md) |
-| 渲染器运行参数与使用方式 | [渲染器说明](../renderer/README.md) |
-| 渲染器设计契约与验收 | [渲染器技术规格](../renderer/docs/spec.md) |
-| 渲染器 Layer 1 / Layer 2 / Layer 3 实现设计 | [Layer 1 设计](../renderer/docs/design/layer1-typography.md)、[Layer 2 设计](../renderer/docs/design/layer2-smoothing.md)、[Layer 3 设计](../renderer/docs/design/layer3-compositing.md) |
-| 渲染器逆向证据 | [渲染器逆向记录](../renderer/docs/re-findings.md) |
-| `hvgl2ot` 离线编译器说明与 CLI | [`hvgl2ot` 说明](../tools/hvgl2ot/README.md) |
-| HVF/HVGL 格式与算法 | [工具逆向记录](../tools/hvgl2ot/docs/re-findings.md) |
-| 可变字体、私有轴与私有/AAT 表支持边界 | [OpenType 审计](fonts/opentype-audit.md) |
+| Environment versions and external tool paths | [Environment Baseline](overview/environment.md) |
+| Data counts, hashes, dedup, and migration records | [Font Data Manifests](../data/fonts/manifests/README.md) |
+| System font classification and per-font notes | [System Font Catalog](fonts/system-font-catalog.md) |
+| CoreText fallback relationships | [Fallback Chain Reference](fonts/fallback-chain.md) |
+| Fontconfig behavior and deployment | [Fontconfig Configuration](../configs/fontconfig/README.md) |
+| Layer 3 application-level configuration presets | [Layer 3 Application Presets](../configs/layer3/README.md) |
+| Renderer runtime parameters and usage | [Renderer Guide](../renderer/README.md) |
+| Renderer design contract and acceptance criteria | [Renderer Specification](../renderer/docs/spec.md) |
+| Renderer Layer 1 / Layer 2 / Layer 3 implementation designs | [Layer 1 Design](../renderer/docs/design/layer1-typography.md), [Layer 2 Design](../renderer/docs/design/layer2-smoothing.md), [Layer 3 Design](../renderer/docs/design/layer3-compositing.md) |
+| Renderer reverse-engineering evidence | [Renderer RE Findings](../renderer/docs/re-findings.md) |
+| `hvgl2ot` offline compiler guide and CLI | [`hvgl2ot` Guide](../tools/hvgl2ot/README.md) |
+| HVF/HVGL format and algorithms | [HVF/HVGL RE Findings](../tools/hvgl2ot/docs/re-findings.md) |
+| Variable fonts, private axes, and private/AAT table support boundaries | [OpenType Audit](fonts/opentype-audit.md) |
 
-## 文档约定
+## Documentation Conventions
 
-- 代码块、表格和命令中的路径默认相对仓库根目录；Markdown 链接相对当前文件。
-- 一个主题只保留一个权威文件；概览和速查只写结论并链接，不复制长表格。
-- `spec.md` 负责设计契约，`re-findings.md` 负责证据，本目录负责跨项目知识。
-- 移动或重命名文档时同步更新仓内链接，并检查没有遗留旧路径。
-- 语言分层：根 `README.md`、`docs/`、`configs/fontconfig/` 使用中文；源码模块技术文档（`renderer/`、`configs/layer3/`、`tools/hvgl2ot/`）使用英文。
+- Paths inside code blocks, tables, and commands are relative to the repository root by default; Markdown links are relative to the current file.
+- Keep one authoritative document per topic; overviews and cheatsheets summarize conclusions and link out rather than duplicating long tables.
+- `spec.md` owns design contracts, `re-findings.md` owns evidence, and this directory owns cross-project knowledge.
+- When moving or renaming documents, update in-repo links and verify no stale paths remain.
+- Language policy: human-facing docs use English as the default with parallel `*.zh-CN.md` translations (and `NOTICE` / `NOTICE.zh-CN.md`); internal maintainer, specification, design, reverse-engineering, environment, manifest, and cheatsheet documents (`docs/overview/cheatsheet.md`, `docs/overview/environment.md`, `data/fonts/manifests/README.md`, `renderer/docs/spec.md`, `renderer/docs/design/*.md`, `renderer/docs/re-findings.md`, `tools/hvgl2ot/docs/re-findings.md`, and internal workspace/module guidelines) are maintained in English only.

@@ -1,48 +1,50 @@
-# 模块化 Fontconfig 配置说明
+# Modular Fontconfig Configuration
 
-本目录采用 `conf.avail/`（模块仓库）+ `conf.d/`（软链接启用）结构设计，专门匹配本地准备的 `data/fonts/catalog/` 字体集合与 **189.4 PPI HiDPI** 屏幕。
+**English** | [简体中文](README.zh-CN.md)
 
-> 本仓库不包含字体二进制；部署前请先参考 [rootfs / OTA 提取](../../docs/extraction/rootfs-ota.md) 与 [系统字体清单](../../docs/fonts/system-font-catalog.md) 在本地准备好字体集合。
+This directory uses a `conf.avail/` (module repository) + `conf.d/` (symlink activation) layout tailored to the locally prepared `data/fonts/catalog/` font collection and a **189.4 PPI HiDPI** display.
 
-## 一、模块职责与启用状态
+> This repository does not include font binaries. Before deploying, prepare the local font collection following [rootfs / OTA extraction](../../docs/extraction/rootfs-ota.md) and the [system font catalog](../../docs/fonts/system-font-catalog.md).
 
-| 模块文件 | 阶段 | 默认状态 | 职责说明 |
+## 1. Module Responsibilities and Default State
+
+| Module File | Stage | Default State | Description |
 |---|---|---|---|
-| `00-rejects.conf` | `scan` | **已启用** | 屏蔽 `99_Disabled_Conflicts/`（内含可选禁用 `05_Historical_Noto/` 的注释开关） |
-| `05-scan-lastresort.conf` | `scan` | **已启用** | 清空 `.LastResort` 的虚报语言标记并降权，确保其永远沉在回退链最后一位 |
-| `10-rendering-hidpi.conf` | `font` | **已启用** | 189.4 PPI 高分屏参数：`antialias=true`、`hinting=false`、`hintnone`、`rgba=none`、`embeddedbitmap=false` |
-| `20-apple-aliases.conf` | `pattern` | **已启用** | 桥接 `-apple-system`、`system-ui`、`SF Pro`、`New York`、`ui-*`、`Calibri`；不劫持 `Arial`/`Helvetica`/`Times New Roman` |
-| `25-compat-windows.conf` | `pattern` | **已启用** | 仅映射 Windows 专属字体（`微软雅黑`/`黑体`→`.PingFang UI SC`、`宋体`→`Songti SC`、`楷体`→`LXGW WenKai`、`Segoe UI`、`Consolas`）；排在回退链之前以便泛型族完整展开 |
-| `30-lang-cjk.conf` | `pattern` | **已启用** | 按 `zh-cn`/`zh-sg`/`zh-hans`/`zh-tw`/`zh-hant`/`zh-hk`/`zh-mo`/`ja`/`ko` 动态锁定各自首选 CJK 字体与标点回退层 |
-| `31-lang-scripts.conf` | `pattern` | **已启用** | 阿拉伯、乌尔都(`DecoType`)、希伯来、格鲁吉亚、亚美尼亚、泰文(`ThonburiUI`)、印度 9 文(`SFIndia`)、藏/缅/高/老/僧语言优先规则 |
-| `40-fallback-sans.conf` | `pattern` | **已启用** | `sans-serif` 完整 macOS 27 (`26B7131`) 原版回退链 |
-| `41-fallback-serif.conf` | `pattern` | **已启用** | `serif` 完整回退链（`.New York` → `Times` → `Songti` / `Hiragino Mincho` / `AppleMyungjo`） |
-| `42-fallback-mono.conf` | `pattern` | **已启用** | `monospace` 回退链（`Maple Mono NF CN` 领衔 → `SF Mono` → `Menlo` → CJK → `Ayuthaya` → `common` 尾部） |
-| `43-fallback-cursive-fantasy.conf` | `pattern` | **已启用** | `cursive` / `fantasy`（`LXGW WenKai` 排在 `Kaiti SC` 之前，补齐 `common` 尾部） |
-| `45-pingfang-variable.conf` | `pattern` | **已启用** | 互斥开关 A：优先使用可变版 `.PingFang UI SC/TC/HK/MO`（`PingFangUI.ttc`），并统一无点号 `PingFang UI *` 别名；排在回退链之后以便覆盖全部规则 |
-| `45-pingfang-static.conf` | `pattern` | 备用未启用 | 互斥开关 B：优先切回静态版 `PingFang SC/TC/HK/MO`（`PingFang.ttc`）；排在回退链之后确保生效 |
-| `50-emoji-apple.conf` | `pattern/font` | **已启用** | 互斥开关 A：优先 `Apple Color Emoji`（独立放行 `embeddedbitmap=true`）→ `Noto Color Emoji`，并绑定 `STIX Two Math` |
-| `50-emoji-noto.conf` | `pattern/font` | 备用未启用 | 互斥开关 B：改用 `Noto Color Emoji`（COLRv1）优先 |
+| `00-rejects.conf` | `scan` | **Enabled** | Rejects `99_Disabled_Conflicts/` (includes a commented toggle to optionally disable `05_Historical_Noto/`) |
+| `05-scan-lastresort.conf` | `scan` | **Enabled** | Clears spurious language tags on `.LastResort` and demotes it so it always sinks to the very end of the fallback chain |
+| `10-rendering-hidpi.conf` | `font` | **Enabled** | 189.4 PPI HiDPI parameters: `antialias=true`, `hinting=false`, `hintnone`, `rgba=none`, `embeddedbitmap=false` |
+| `20-apple-aliases.conf` | `pattern` | **Enabled** | Bridges `-apple-system`, `system-ui`, `SF Pro`, `New York`, `ui-*`, and `Calibri` without hijacking `Arial`, `Helvetica`, or `Times New Roman` |
+| `25-compat-windows.conf` | `pattern` | **Enabled** | Maps Windows-specific fonts only (`微软雅黑` (Microsoft YaHei) / `黑体` (SimHei) → `.PingFang UI SC`, `宋体` (SimSun) → `Songti SC`, `楷体` (KaiTi) → `LXGW WenKai`, `Segoe UI`, `Consolas`); ordered before fallback chains so generic families expand cleanly |
+| `30-lang-cjk.conf` | `pattern` | **Enabled** | Dynamically selects each locale's preferred CJK font and punctuation fallback layer for `zh-cn`/`zh-sg`/`zh-hans`/`zh-tw`/`zh-hant`/`zh-hk`/`zh-mo`/`ja`/`ko` |
+| `31-lang-scripts.conf` | `pattern` | **Enabled** | Script priority rules for Arabic, Urdu (`DecoType`), Hebrew, Georgian, Armenian, Thai (`ThonburiUI`), 9 Indic scripts (`SFIndia`), Tibetan, Myanmar, Khmer, Lao, and Sinhala |
+| `40-fallback-sans.conf` | `pattern` | **Enabled** | Full original macOS 27 (`26B7131`) `sans-serif` fallback chain |
+| `41-fallback-serif.conf` | `pattern` | **Enabled** | Full `serif` fallback chain (`.New York` → `Times` → `Songti` / `Hiragino Mincho` / `AppleMyungjo`) |
+| `42-fallback-mono.conf` | `pattern` | **Enabled** | `monospace` fallback chain (`Maple Mono NF CN` first → `SF Mono` → `Menlo` → CJK → `Ayuthaya` → `common` tail) |
+| `43-fallback-cursive-fantasy.conf` | `pattern` | **Enabled** | `cursive` / `fantasy` (`LXGW WenKai` before `Kaiti SC`, completed with the `common` tail) |
+| `45-pingfang-variable.conf` | `pattern` | **Enabled** | Mutual toggle A: prefers variable `.PingFang UI SC/TC/HK/MO` (`PingFangUI.ttc`) and normalizes dotless `PingFang UI *` aliases; ordered after fallback chains to override all rules |
+| `45-pingfang-static.conf` | `pattern` | Inactive alternative | Mutual toggle B: switches back to static `PingFang SC/TC/HK/MO` (`PingFang.ttc`); ordered after fallback chains so it takes effect cleanly |
+| `50-emoji-apple.conf` | `pattern/font` | **Enabled** | Mutual toggle A: prefers `Apple Color Emoji` (explicitly re-enables `embeddedbitmap=true`) → `Noto Color Emoji`, and binds `STIX Two Math` |
+| `50-emoji-noto.conf` | `pattern/font` | Inactive alternative | Mutual toggle B: prefers `Noto Color Emoji` (COLRv1) instead |
 
-> 提醒：修改 `00-*` 或 `05-*` 后需运行 `fc-cache -f`；修改 `10-*` 至 `50-*` 立即生效。
+> Note: Run `fc-cache -f` after modifying `00-*` or `05-*`. Changes to `10-*` through `50-*` take effect immediately.
 
 ---
 
-## 二、迁入正式用户目录的操作步骤
+## 2. Installing into Your User Directory
 
-1. **备份旧配置与旧字体目录**（防止与原 `~/.config/fontconfig/fonts.conf` 及已有手动字体目录冲突）：
+1. **Back up existing Fontconfig settings and font directories** (to avoid conflicts with an existing `~/.config/fontconfig/fonts.conf` or manual font folders):
    ```bash
    mv ~/.config/fontconfig ~/.config/fontconfig.bak.$(date +%Y%m%d)
    mkdir -p ~/.local/share/fonts.bak
-   # 示例：按你实际存在的旧字体目录名替换
+   # Example: replace with the actual names of your existing font directories
    mv ~/.local/share/fonts/{Apple,Google,MapleMono-NF-CN-unhinted} ~/.local/share/fonts.bak/ 2>/dev/null || true
    ```
-2. **部署字体集合与配置**（以下命令均从仓库根目录执行；`data/fonts/catalog` 为你在本地准备好的字体集合目录）：
+2. **Deploy the font collection and configuration** (run from the repository root; `data/fonts/catalog` is your locally prepared font collection directory):
    ```bash
    cp -a data/fonts/catalog ~/.local/share/fonts/macos_bundle
    cp -a configs/fontconfig ~/.config/fontconfig
    ```
-3. **重建缓存并自检**：
+3. **Rebuild the font cache and verify**:
    ```bash
    fc-cache -fv
    fc-match "sans-serif:lang=zh-cn"
@@ -51,31 +53,31 @@
    fc-match -s "sans-serif:lang=zh-cn" | tail -n 5
    ```
 
-## 三、如何切换互斥开关
+## 3. Switching Mutually Exclusive Toggles
 
-- **切到静态苹方**：
+- **Switch to static PingFang**:
   ```bash
   rm ~/.config/fontconfig/conf.d/45-pingfang-variable.conf
   ln -s ../conf.avail/45-pingfang-static.conf ~/.config/fontconfig/conf.d/45-pingfang-static.conf
   ```
-- **切到 Noto Color Emoji (COLRv1)**：
+- **Switch to Noto Color Emoji (COLRv1)**:
   ```bash
   rm ~/.config/fontconfig/conf.d/50-emoji-apple.conf
   ln -s ../conf.avail/50-emoji-noto.conf ~/.config/fontconfig/conf.d/50-emoji-noto.conf
   ```
 
-## 四、已验证的隐蔽坑点
+## 4. Verified Subtle Pitfalls
 
-以下三个问题已在沙箱和真实查询中复现并解决。
+The following three issues were reproduced and resolved in sandbox and live queries.
 
-1. **Pitfall A：`LANG=zh_CN.UTF-8` 导致所有语言查询被简体中文劫持**
-   - **根因**：Fontconfig 会自动把宿主的 `LANG` 环境变量（`zh-cn`）作为第 2 候选语言注入每个查询 Pattern；而默认 `<test name="lang" compare="contains">` 的 `qual` 为 `any`，导致 `fc-match "sans-serif:lang=ja"` 也会命中 `zh-cn` 规则；此外先执行的 `prepend` 会压过后续规则。
-   - **解法**：将按语言分流规则（`30-lang-cjk.conf`、`31-lang-scripts.conf`）排在通用回退（`40-fallback-*.conf`）**之前**，并强制使用 `<test qual="first" name="lang" compare="contains">` 只匹配首选请求语言。
-2. **Pitfall B：`LastResort.otf` 截断整条回退链**
-   - **根因**：`cmap format 13` 让 Fontconfig 在扫描缓存时误以为 `LastResort.otf` 支持全世界所有语言，`fc-match -s` 会直接只返回 1 项并提前终止。
-   - **解法**：`05-scan-lastresort.conf` 在 `target="scan"` 阶段覆盖其属性——置空 `lang`（`<langset/>`）、设为 `symbol=true`、`width=ultraexpanded`、`weight=black`、`slant=oblique`。沙箱验证它在 199 个回退候选字体中严格沉底于 `199/199`。
-3. **Pitfall C：全局关点阵误杀 `Apple Color Emoji` 与命令行连字符解析**
-   - 全局设 `embeddedbitmap=false` 会让基于 `sbix` 的 `Apple Color Emoji` 完全失效，必须在 `50-emoji-apple.conf` 单独赋 `embeddedbitmap=true`。
-   - 测试 `-apple-system` 时必须加 `--` 分隔参数（`fc-match -- -apple-system`），否则会被当作 CLI flag 解析。
+1. **Pitfall A: `LANG=zh_CN.UTF-8` hijacks all locale queries with Simplified Chinese**
+   - **Root cause**: Fontconfig automatically injects the host `LANG` environment variable (`zh-cn`) as the second candidate language in every query pattern; the default `qual` of `<test name="lang" compare="contains">` is `any`, so `fc-match "sans-serif:lang=ja"` also matches `zh-cn` rules. In addition, earlier `prepend` edits override later rules.
+   - **Fix**: Place per-language dispatch rules (`30-lang-cjk.conf`, `31-lang-scripts.conf`) **before** generic fallbacks (`40-fallback-*.conf`), and force `<test qual="first" name="lang" compare="contains">` so only the primary requested language is matched.
+2. **Pitfall B: `LastResort.otf` truncates the entire fallback chain**
+   - **Root cause**: `cmap format 13` causes Fontconfig's cache scanner to believe `LastResort.otf` covers every language in the world, making `fc-match -s` return only 1 entry and terminate early.
+   - **Fix**: `05-scan-lastresort.conf` overrides its attributes at `target="scan"` — clearing `lang` (`<langset/>`), setting `symbol=true`, `width=ultraexpanded`, `weight=black`, and `slant=oblique`. Sandbox verification confirmed it strictly sinks to position `199/199` in the fallback candidate list.
+3. **Pitfall C: Global `embeddedbitmap=false` breaks `Apple Color Emoji`, and leading hyphen CLI parsing**
+   - Setting `embeddedbitmap=false` globally disables `sbix`-based `Apple Color Emoji` completely, so `50-emoji-apple.conf` must re-enable `embeddedbitmap=true` specifically for it.
+   - When testing `-apple-system`, pass `--` before the pattern (`fc-match -- -apple-system`) so it is not parsed as a CLI flag.
 
-相关实测数据见 [HiDPI 实测](../../docs/rendering/hidpi-benchmarks.md)。
+See [HiDPI benchmarks](../../docs/rendering/hidpi-benchmarks.md) for measured results.

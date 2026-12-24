@@ -1,20 +1,22 @@
-# macOS 27 Cryptex 提取与 CoreText 回退链还原
+# macOS 27 Cryptex Extraction and CoreText Fallback Chain Recovery
 
-> 范围：从新增量更新包（`RIDIFF10` / `BXDIFF50`）中定位并提取 `CoreText`，再从其 Mach-O 常量对象无损还原默认回退字典和预置级联表。
+**English** | [简体中文](cryptex-coretext-fallback.zh-CN.md)
 
-## 1. 为什么常规磁盘路径找不到回退表？
+> Scope: Locating and extracting `CoreText` from the new delta update packages (`RIDIFF10` / `BXDIFF50`), then losslessly reconstructing the default fallback dictionary and preset cascade table from its Mach-O constant objects.
 
-在 `macos_rootfs/System/Library/` 下搜索 `*fallback*.plist` / `*cascade*.plist` 只能找到文档导入辅助映射，**不是系统级 CoreText UI 回退链**：
-- `OfficeImport.framework/.../FallbackFonts.plist`（Office 导入回退）
-- `TSText.framework/.../TSWPFallbackFonts.plist`、`ReplacementFontMap.plist`（iWork 替换映射）
-- `AppKit.framework/.../RTFFontFamilyMappings.plist`（RTF 映射）
-- （`Cascade.plist` 是 Apple Intelligence / Siri 同步配置，与字体无关）
+## 1. Why Can't the Fallback Tables Be Found on Normal Disk Paths?
 
-新版 macOS 已将 `DefaultFontFallbacks.plist` 与 `CTPresetFallbacks.plist` **直接编译进 `CoreText` Mach-O 二进制**的 `__TEXT.__cstring` 与 `__AUTH_CONST` 编译期常量对象中，而该二进制打包在 OTA 的 Cryptex 差分补丁里。
+Searching for `*fallback*.plist` / `*cascade*.plist` under `macos_rootfs/System/Library/` only turns up auxiliary document-import mappings, **not the system-level CoreText UI fallback chain**:
+- `OfficeImport.framework/.../FallbackFonts.plist` (Office import fallbacks)
+- `TSText.framework/.../TSWPFallbackFonts.plist`, `ReplacementFontMap.plist` (iWork replacement mappings)
+- `AppKit.framework/.../RTFFontFamilyMappings.plist` (RTF mappings)
+- (`Cascade.plist` is an Apple Intelligence / Siri sync config unrelated to fonts)
 
-## 2. 新增量更新包检视与二进制格式实测（`26B7131`）
+Recent macOS releases compile `DefaultFontFallbacks.plist` and `CTPresetFallbacks.plist` **directly into the `CoreText` Mach-O binary** inside `__TEXT.__cstring` and `__AUTH_CONST` compile-time constant objects, and that binary is packaged inside the OTA's Cryptex delta patch.
 
-### 查看与提取 OTA 中的增量补丁文件
+## 2. Inspecting the Delta Update Packages and Binary Formats (`26B7131`)
+
+### Listing and Extracting Delta Patch Files from the OTA
 
 ```bash
 # 列出 OTA 包内的 image_patches / basesystem_patches
@@ -26,26 +28,26 @@ ipsw ota extract ~/下载/macos_asset/<资产文件名> \
   --output ~/下载/macos_payloads
 ```
 
-在 `26B7131__MacOS/AssetData/payloadv2/` 下有两种补丁格式：
+Two patch formats live under `26B7131__MacOS/AssetData/payloadv2/`:
 
-### ① `RIDIFF10`（`image_patches/cryptex-system-arm64e.x1`）
+### ① `RIDIFF10` (`image_patches/cryptex-system-arm64e.x1`)
 
-- **文件头（前 62 字节 = `0x3e`）**：
-  - `0x00..0x08`：魔数 `b"RIDIFF10"`
-  - `0x08..0x0C`：版本号 `(1, 1)`（`<HH`）
-  - `0x0E..0x3E`（`6 × u64`）：`[0x100000000, 0x3a8000000000000, 0x3e, 0x76352, 0x7637e, 0x59b54ab6]`，精确标记了紧随其后的 **3 段嵌套 `pbzm` 流边界**：
+- **Header (first 62 bytes = `0x3e`)**:
+  - `0x00..0x08`: magic `b"RIDIFF10"`
+  - `0x08..0x0C`: version `(1, 1)` (`<HH`)
+  - `0x0E..0x3E` (`6 × u64`): `[0x100000000, 0x3a8000000000000, 0x3e, 0x76352, 0x7637e, 0x59b54ab6]`, giving the exact boundaries of the **3 nested `pbzm` streams** that follow:
 
-| 流序号 | 文件偏移区间 | `pbzm` 块大小 (`flags`) | 实测内容与规模 |
+| Stream | File Offset Range | `pbzm` Block Size (`flags`) | Observed Contents & Scale |
 |---|---|---:|---|
-| Stream 1 | `0x0003e .. 0x76352` | `0x100000` (1 MB) | 2 块，解压后 `1,513,375 B`（控制头 / 差分头信息） |
-| Stream 2 | `0x76352 .. 0x7637e` | `0x100000` (1 MB) | 小型元数据流 |
-| Stream 3 | `0x7637e .. 0x59bcae34` | `0x100000` (1 MB) | 压缩 `0x59b54ab6` (~1.40 GB) → **7,029 块，解压共 `6.86 GB`**；**首字节即 `0xfeedfacf`（64-bit arm64e Mach-O，`dyld_shared_cache` 原始镜像流！）** |
+| Stream 1 | `0x0003e .. 0x76352` | `0x100000` (1 MB) | 2 blocks, `1,513,375 B` decompressed (control header / diff header info) |
+| Stream 2 | `0x76352 .. 0x7637e` | `0x100000` (1 MB) | Small metadata stream |
+| Stream 3 | `0x7637e .. 0x59bcae34` | `0x100000` (1 MB) | `0x59b54ab6` compressed (~1.40 GB) → **7,029 blocks, `6.86 GB` decompressed**; **starts with `0xfeedfacf` (64-bit arm64e Mach-O, raw `dyld_shared_cache` image stream!)** |
 
-### ② `BXDIFF50`（`basesystem_patches/arm64eBaseSystem.dmg`）
+### ② `BXDIFF50` (`basesystem_patches/arm64eBaseSystem.dmg`)
 
-- 前 8 字节为 `b"BXDIFF50"` + 3 个 `u64`（`[0x0, 0x5a779800, 0x0]`），紧跟 `pbzm` 流（`flags=0x100000`）；解压首块即可在 `0x200` 处直接看到 GPT 分区头 **`EFI PART`**，在 `0x4420` 处看到 APFS 容器魔数 **`NXSB`**。
+- Starts with the 8-byte magic `b"BXDIFF50"` + three `u64` values (`[0x0, 0x5a779800, 0x0]`), immediately followed by a `pbzm` stream (`flags=0x100000`). Decompressing block 0 reveals the GPT partition header **`EFI PART`** at `0x200` and the APFS container magic **`NXSB`** at `0x4420`.
 
-### 通用增量包检视脚本（`inspect_diff_patch.py`）
+### Generic Delta Patch Inspection Script (`inspect_diff_patch.py`)
 
 ```python
 import argparse, os, struct, subprocess, tempfile
@@ -132,7 +134,7 @@ with open(args.patch, "rb") as f:
         raise SystemExit(f"Unsupported patch magic: {magic!r}")
 ```
 
-运行示例：
+Example invocation:
 
 ```bash
 python3 inspect_diff_patch.py \
@@ -140,13 +142,13 @@ python3 inspect_diff_patch.py \
   --dec ~/项目/liblzraven/build/lzraven_dec
 ```
 
-## 3. 多线程流式扫描与无损还原 `CoreText` 回退字典
+## 3. Multithreaded Streaming Scan and Lossless `CoreText` Fallback Recovery
 
-不必把 6.86 GB 全量写盘后再用 `ipsw` 切分，直接对 Stream 3 做**多线程内存块扫描**即可（24 线程调用 `lzraven_dec` 扫完全部 7,029 块仅需 **14 秒**）：
+Instead of writing all 6.86 GB to disk and splitting it with `ipsw`, run a **multithreaded in-memory block scan** directly over Stream 3 (24 threads calling `lzraven_dec` scan all 7,029 blocks in just **14 seconds**):
 
-> **Python 3.15 避坑**：通过 `python3 - <<'EOF'`（标准输入 heredoc）启动 `multiprocessing` 在 Python 3.15 上会因 `forkserver` / `spawn` 重导入 `<stdin>` 崩溃，**务必改用 `concurrent.futures.ThreadPoolExecutor`** + 线程独立临时文件。
+> **Python 3.15 pitfall**: Launching `multiprocessing` from `python3 - <<'EOF'` (stdin heredoc) crashes on Python 3.15 because `forkserver` / `spawn` tries to re-import `<stdin>`. **Always use `concurrent.futures.ThreadPoolExecutor`** with per-thread temporary files instead.
 
-最小多线程扫描示例（仅读取 Stream 3 块偏移并定位包含目标特征串的块索引，不将 6.86 GB 落盘）：
+Minimal multithreaded scan example (reads only Stream 3 block offsets and locates block indices containing target signatures, without writing 6.86 GB to disk):
 
 ```python
 import concurrent.futures, os, struct, subprocess, tempfile, threading
@@ -204,15 +206,15 @@ with tempfile.TemporaryDirectory(prefix="cryptex_scan_") as td:
                 print(f"blk_{res[0]:05d}: {res[1]}")
 ```
 
-定位到 `CoreText` 所在的 Mach-O 块（`blk_00363..00365` 为 `__TEXT`，`blk_01658..01662` 为 `__DATA_CONST`，`blk_01696..01699` 为 `__AUTH_CONST`）后，按如下结构无损重构 JSON：
+After locating the Mach-O blocks containing `CoreText` (`blk_00363..00365` for `__TEXT`, `blk_01658..01662` for `__DATA_CONST`, and `blk_01696..01699` for `__AUTH_CONST`), reconstruct the JSON losslessly as follows:
 
-1. **解析关键节区间**：
-   - `__TEXT.__cstring`：`vm=0x18e1ecca0`（所有字体 PostScript 名与语言 key 原始 UTF-8 字符串）
-   - `__DATA_CONST.__objc_arraydata`：数组元素指针表（起始例：`0x1e0848910`）
-   - `__AUTH_CONST.__cfstring`：`32B/项`（`isa`, `flags=0x7c8/0x7d0`, `cstr_ptr`, `length`）
-   - `__AUTH_CONST.__objc_dictobj`：`40B/项`（`isa`, `count`, `keys_ptr`, `vals_ptr`, ...）
-   - `__AUTH_CONST.__objc_arrayobj`：`24B/项`（`isa`, `count`, `elements_ptr`）
-2. **解码 arm64e `dyld_shared_cache` Chained Fixup 指针**：
+1. **Parse key section ranges**:
+   - `__TEXT.__cstring`: `vm=0x18e1ecca0` (raw UTF-8 strings for all font PostScript names and language keys)
+   - `__DATA_CONST.__objc_arraydata`: array element pointer table (example start: `0x1e0848910`)
+   - `__AUTH_CONST.__cfstring`: `32B/entry` (`isa`, `flags=0x7c8/0x7d0`, `cstr_ptr`, `length`)
+   - `__AUTH_CONST.__objc_dictobj`: `40B/entry` (`isa`, `count`, `keys_ptr`, `vals_ptr`, ...)
+   - `__AUTH_CONST.__objc_arrayobj`: `24B/entry` (`isa`, `count`, `elements_ptr`)
+2. **Decode arm64e `dyld_shared_cache` chained fixup pointers**:
    ```python
    def decode_ptr(val: int) -> int:
        if val == 0:
@@ -221,4 +223,4 @@ with tempfile.TemporaryDirectory(prefix="cryptex_scan_") as td:
            return 0x180000000 + (val & 0xFFFFFFFF)
        return 0x180000000 + (val & 0x7FFFFFFFFFF)  # non-auth rebase
    ```
-3. **输出结果**：完整还原得到 `data/coretext/DefaultFontFallbacks.json`（10 个通用家族键：`default` / `sans-serif` / `serif` / `monospace` / `ui-monospace` / `ui-rounded` / `ui-serif` / `cursive` / `fantasy` / `common`）与 `data/coretext/CTPresetFallbacks.json`（87 个预置字面），两者随仓库跟踪，摘要整理为 [docs/fonts/fallback-chain.md](../fonts/fallback-chain.md)。
+3. **Output**: Produces `data/coretext/DefaultFontFallbacks.json` (10 generic family keys: `default` / `sans-serif` / `serif` / `monospace` / `ui-monospace` / `ui-rounded` / `ui-serif` / `cursive` / `fantasy` / `common`) and `data/coretext/CTPresetFallbacks.json` (87 preset typefaces). Both files are tracked in Git; a summary is maintained in [docs/fonts/fallback-chain.md](../fonts/fallback-chain.md).

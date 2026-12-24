@@ -1,39 +1,39 @@
-# 字体数据清单与迁移记录
+# Font Data Manifests and Migration Records
 
-本目录保存受 Git 跟踪的文本清单，用于验证 `data/fonts/` 下现存两套字体数据的完整性，并归档已移除下载批次的审计记录。
+This directory stores Git-tracked text manifests used to verify the integrity of the two remaining font datasets under `data/fonts/`, and to archive audit records for the removed download batch.
 
-## 现存数据清单
+## Active Manifests
 
-| 文件 | 对应数据 | 条目数 |
+| File | Target Data | Entries |
 |---|---|---:|
 | `catalog.sha256` | `data/fonts/catalog/` | 640 |
 | `macos-system.sha256` | `data/fonts/provenance/macos-system/` | 639 |
-| `migration-map.tsv` | 整理过程中的路径迁移记录 | 12 |
+| `migration-map.tsv` | Path migration records from reorganization | 12 |
 
-## 校验方式
+## Verification
 
-在仓库根目录执行：
+Run from the repository root:
 
 ```bash
 (cd data/fonts/catalog && sha256sum -c --quiet ../manifests/catalog.sha256)
 (cd data/fonts/provenance/macos-system && sha256sum -c --quiet ../../manifests/macos-system.sha256)
 ```
 
-清单在迁移前按原始文件生成；完成移动后已再次逐文件校验，全部通过。
+The manifests were generated from the original files prior to migration and re-verified file by file after the move; all entries passed.
 
-## 已移除批次（2026-12-17）
+## Removed Batch (2026-12-17)
 
-`Downloaded_Fonts/` 对应的 177 个下载文件已在 2026-12-17 完成哈希复核后从 `data/fonts/provenance/downloads/` 删除：
+The 177 downloaded files corresponding to `Downloaded_Fonts/` were deleted from `data/fonts/provenance/downloads/` on 2026-12-17 after hash verification:
 
-- 177 个文件全部能在 `data/fonts/catalog/` 中找到 SHA-256 相同的副本（`identical` 177，`hash_mismatch` 0，`only_in_downloads` 0）。
-- 释放约 1.2G（1,270,929,248 字节）。
-- `catalog/` 与 `macos-system/` 未改动；删除前已重新校验两份清单，全部通过。
+- All 177 files had an identical SHA-256 copy in `data/fonts/catalog/` (`identical` 177, `hash_mismatch` 0, `only_in_downloads` 0).
+- Freed approximately 1.2G (1,270,929,248 bytes).
+- `catalog/` and `macos-system/` were untouched; both manifests were re-verified before deletion and passed.
 
-以下文件仅作为历史审计记录保存在 `archive/`，不能再对现存文件执行 `sha256sum -c`：
+The following files are retained under `archive/` for historical audit only and can no longer be checked with `sha256sum -c` against existing files:
 
-| 归档文件 | 含义 | 条目数 |
+| Archive File | Meaning | Entries |
 |---|---|---:|
-| `archive/removed-downloads.sha256` | 已删除的 177 个下载文件的 SHA-256 | 177 |
-| `archive/removed-downloads-vs-catalog.tsv` | 该批次与 `catalog/` 的逐文件比对结果 | 177 |
+| `archive/removed-downloads.sha256` | SHA-256 hashes of the 177 deleted download files | 177 |
+| `archive/removed-downloads-vs-catalog.tsv` | File-by-file comparison of that batch against `catalog/` | 177 |
 
-如以后重新拉取完整字体，先在临时目录完成校验，再并入 `catalog/`；不要长期保留第二份完整副本。
+If full fonts are re-fetched later, verify them in a temporary directory first and then merge into `catalog/`; do not keep a second full copy long term.
